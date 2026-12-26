@@ -89,14 +89,14 @@ function renderLobby() {
   </div>
   <div class="games">${Object.entries(GameUI).map(([id, g]) => {
     const s = st.summary[id];
-    return `<button class="game t-${id} ${s.phase === 'playing' ? 'live' : ''}" data-open="${id}"><i>${g.icon}</i>${g.name}<small>${s.phase === 'playing' ? 'Đang chơi' : s.n ? s.n + ' người trong bàn' : 'Bàn trống'}${s.mine ? ' · có bạn' : ''}</small></button>`;
+    return `<button class="game t-${id} ${s.phase === 'playing' ? 'live' : ''}" data-open="${id}"><img src="img/g_${id}.png" alt="">${g.name}<small>${s.phase === 'playing' ? 'Đang chơi' : s.n ? s.n + ' người trong bàn' : 'Bàn trống'}${s.mine ? ' · có bạn' : ''}</small></button>`;
   }).join('')}</div>
   <div class="card board-rank"><h3>🏆 Bảng vàng đầu xuân</h3>${top.map((p, i) => `<div class="rankrow"><span>${['🥇', '🥈', '🥉', '4.', '5.'][i]} ${esc(p.name)}</span><b>🍂 ${money(p.coins)}</b></div>`).join('')}</div>`);
 }
 
 function controls(t) {
   const st = App.st, ui = GameUI[t.id], me = st.me, mine = t.seats.includes(me), playing = t.phase === 'playing', host = isHost();
-  let h = `<div class="card"><h3>${ui.icon} ${ui.name}</h3>`;
+  let h = `<div class="card"><div class="ttl"><h3><img src="img/g_${t.id}.png" alt=""> ${ui.name}</h3><button data-ui="help">❓ Cách chơi</button></div>`;
   h += `<div class="people">${t.seats.map((id, i) => id ? `<span class="chip ${t.ready.includes(id) ? 'ok' : ''} ${P(id)?.online ? '' : 'off'}">${ui.seatNames ? ui.seatNames[i] + ': ' : ''}${nm(id)}${!playing && t.ready.includes(id) ? ' ✓' : ''}</span>` : '').join('') || '<span class="muted">Chưa ai vào bàn</span>'}</div><div class="row" style="margin-top:10px">`;
   if (!playing && !ui.noStart) {
     if (ui.seatNames) h += ui.seatNames.map((n, i) => t.seats[i] ? '' : `<button data-sit="${i}">Ngồi ghế ${n}</button>`).join('');
@@ -124,9 +124,9 @@ function showResult(t) {
   $('#modaltitle').textContent = won ? 'Chúc mừng, bạn thắng!' : lost ? 'Bạn thua ván này rồi' : r.title;
   $('#modalwho').textContent = (r.names.length ? '🏆 Người thắng: ' + r.names.join(', ') : 'Không ai thắng') + (won || lost ? ` · ${r.title}` : '');
   setHTML('#podium', r.podium ? `<div class="podium">${r.podium.map((p, i) => `<div class="step s${i + 1}">${p.seat != null ? `<img src="img/p${p.seat}.png" alt="">` : `<span class="avatar">${esc(p.name[0].toUpperCase())}</span>`}<small>${esc(p.name)}</small><b>${['🥇 Nhất', '🥈 Nhì', '🥉 Ba', 'Tư'][i]}</b></div>`).join('')}</div>` : '');
-  $('#modaltext').textContent = r.podium ? '' : r.detail;
+  $('#modaltext').textContent = r.detail;
   $('#modal').hidden = false;
-  if (won) { FX.sfx('win'); FX.confetti(); } else if (lost) FX.sfx('lose');
+  if (won) { FX.sfx('win'); FX.confetti(); FX.fireworks(); } else if (lost) FX.sfx('lose');
   if (t.id === 'loto' && r.winners.length) FX.say('kinh');
 }
 
@@ -137,6 +137,7 @@ document.addEventListener('click', e => {
   if (d.open) return open(d.open);
   if (d.sit) return send({ type: 'sit', game, seat: Number(d.sit) });
   if (d.act) return act(d.act, d.args ? JSON.parse(d.args) : {});
+  if (d.ui === 'help') return showHelp();
   if (d.ui === 'qr') return showQR();
   if (d.ui === 'lixi') return send({ type: 'lixi' });
   if (d.ui === 'copy') {
@@ -152,6 +153,16 @@ document.addEventListener('change', e => {
   const c = e.target.closest('[data-cfg]');
   if (c) send({ type: 'config', game: App.game, key: c.dataset.cfg, value: c.type === 'checkbox' ? c.checked : c.value });
 });
+function showHelp() {
+  const t = App.st.table;
+  if (!t) return;
+  $('#modalicon').textContent = '';
+  $('#modaltitle').textContent = 'Cách chơi ' + GameUI[t.id].name;
+  $('#modalwho').textContent = '';
+  setHTML('#podium', `<div class="help">${HELP[t.id](t.config)}</div>`);
+  $('#modaltext').textContent = '';
+  $('#modal').hidden = false;
+}
 function showQR() {
   const url = `${location.origin}/?phong=${App.st.room.code}`;
   const q = qrcode(0, 'M'); q.addData(url); q.make();
@@ -167,6 +178,9 @@ const EMOTES = ['😂', '👏', '🎉', '😱', '😭', '😡', '🧧', '❤️'
 $('#emotes').innerHTML = EMOTES.map(e => `<button data-emote="${e}">${e}</button>`).join('');
 $('#reactbtn').onclick = () => { $('#emotes').hidden = !$('#emotes').hidden; };
 $('#emotes').onclick = e => { const b = e.target.closest('[data-emote]'); if (b) { send({ type: 'emote', e: b.dataset.emote }); $('#emotes').hidden = true; } };
+const musicLabel = () => { $('#music').classList.toggle('off', store.get('music') === 'off'); };
+$('#music').onclick = () => { store.set('music', store.get('music') === 'off' ? 'on' : 'off'); musicLabel(); FX.music(); };
+musicLabel();
 const muteLabel = () => { $('#mute').textContent = store.get('sound') === 'off' ? '🔇' : '🔊'; };
 $('#mute').onclick = () => { store.set('sound', store.get('sound') === 'off' ? 'on' : 'off'); muteLabel(); };
 muteLabel();

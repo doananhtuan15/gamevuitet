@@ -1,5 +1,6 @@
 'use strict';
 const { shuffle, fail } = require('./common');
+const TURN_MS = 30000;
 // Bài Màu (luật kiểu UNO). lá: {id,c:0..3|4,v:'0'..'9'|'skip'|'rev'|'+2'|'wild'|'+4'}
 function deck() {
   const d = []; let id = 0;
@@ -27,27 +28,39 @@ const can = (t, pid, card) => {
   return card.c === 4 || card.c === s.color || card.v === top.v;
 };
 function play(t, pid, m, ctx) {
-  const s = t.s, hand = s.hands[pid], card = hand.find(c => c.id === m.id);
-  if (!card || !can(t, pid, card)) fail(card?.v === '+4' ? 'Chỉ đánh +4 khi không còn lá cùng màu' : 'Lá này không đánh được');
-  if (card.c === 4 && ![0, 1, 2, 3].includes(m.color)) fail('Hãy chọn màu');
-  hand.splice(hand.indexOf(card), 1);
-  s.pile.push(card);
-  s.color = card.c === 4 ? m.color : card.c;
-  s.catchable = hand.length === 1 && !s.said.has(pid) ? pid : null;
+  const s = t.s, hand = s.hands[pid];
+  const ids = Array.isArray(m.ids) ? m.ids : [m.id];
+  if (!ids.length || new Set(ids).size !== ids.length) fail('Lá bài không hợp lệ');
+  const cards = ids.map(id => hand.find(c => c.id === id));
+  const first = cards[0];
+  if (cards.some(c => !c) || !can(t, pid, first)) fail(first?.v === '+4' ? 'Chỉ đánh +4 khi không còn lá cùng màu' : 'Lá này không đánh được');
+  // hạ cùng lúc: cùng số và cùng màu (hoặc chỉ cùng số nếu phòng bật)
+  if (!cards.every(c => c.v === first.v && (t.config.anyColor || c.c === first.c))) fail('Chỉ hạ cùng lúc các lá giống nhau');
+  const top = cards[cards.length - 1], n = cards.length, v = first.v;
+  if (top.c === 4 && ![0, 1, 2, 3].includes(m.color)) fail('Hãy chọn màu');
+  for (const c of cards) { hand.splice(hand.indexOf(c), 1); s.pile.push(c); }
+  s.color = top.c === 4 ? m.color : top.c;
+  s.lastCount = n;
+  if (hand.length > 2) s.said.delete(pid);
+  s.catchable = hand.length >= 1 && hand.length <= 2 && !s.said.has(pid) ? pid : null;
   if (!hand.length) {
     const points = c => c.c === 4 ? 50 : c.v.length > 1 ? 20 : Number(c.v);
     const lines = t.seats.filter(p => p !== pid).map(p => { ctx.pay(p, pid, t.config.stake); return `${ctx.name(p)}: còn ${s.hands[p].length} lá (${s.hands[p].reduce((a, c) => a + points(c), 0)} điểm)`; });
     return ctx.finish([pid], 'Hết bài!', lines.join('\n'));
   }
   let k = 1;
-  if (card.v === 'rev') { s.dir *= -1; if (t.seats.length === 2) k = 2; }
-  if (card.v === 'skip') k = 2;
-  if (card.v === '+2' || card.v === '+4') { const v = step(t, pid); draw(t, v, card.v === '+2' ? 2 : 4); ctx.log(`${ctx.name(v)} phải rút ${card.v.slice(1)} lá`); k = 2; }
+  const duo = t.seats.length === 2;
+  if (v === 'rev') { if (n % 2) s.dir *= -1; if (duo) k = 2; }
+  if (v === 'skip') k = duo ? 2 : n + 1;
+  if (v === '+2' || v === '+4') {
+    const victim = step(t, pid), total = Number(v.slice(1)) * n;
+    draw(t, victim, total); ctx.log(`${ctx.name(victim)} phải rút ${total} lá`); k = 2;
+  }
   turnTo(t, step(t, pid, k));
 }
 module.exports = {
   min: 2, max: 10,
-  config: { stake: 1000 },
+  config: { stake: 1000, anyColor: false },
   init(t) { t.s = {}; },
   start(t) {
     const d = deck(), hands = {};
@@ -61,7 +74,7 @@ module.exports = {
     const s = t.s;
     if (!s.hands[pid]) fail('Bạn đang xem, không ở trong ván');
     if (m.a === 'say') {
-      if (s.hands[pid].length <= 2) { s.said.add(pid); if (s.catchable === pid) s.catchable = null; ctx.log(`${ctx.name(pid)} hô "MỘT LÁ!"`); }
+      if (s.hands[pid].length <= 2 || (s.turn === pid && s.hands[pid].length <= 4)) { s.said.add(pid); if (s.catchable === pid) s.catchable = null; ctx.log(`${ctx.name(pid)} hô "UNO!"`); }
       return;
     }
     if (m.a === 'catch') {
@@ -78,9 +91,13 @@ module.exports = {
       if (c && can(t, pid, c)) { s.drawn = c.id; s.since = Date.now(); } else turnTo(t, step(t, pid));
     } else if (m.a === 'pass' && s.drawn != null) turnTo(t, step(t, pid));
   },
-  skip(t, ctx) {
-    if (ctx.online(t.s.turn) || Date.now() - t.s.since < 30000) fail('Chỉ bỏ lượt khi người đó mất kết nối trên 30 giây');
-    turnTo(t, step(t, t.s.turn));
+  // quá 30 giây: tự rút 1 lá / qua lượt
+  tick(t, now, ctx) {
+    const s = t.s;
+    if (now - s.since < TURN_MS) return false;
+    const p = s.turn;
+    this.act(t, p, { a: s.drawn != null ? 'pass' : 'draw' }, ctx);
+    return true;
   },
   view(t, pid) {
     const s = t.s;
@@ -90,7 +107,7 @@ module.exports = {
       hand: hand || null, playable: hand && s.turn === pid ? hand.filter(c => can(t, pid, c)).map(c => c.id) : [],
       counts: Object.fromEntries(Object.entries(s.hands).map(([k, v]) => [k, v.length])),
       top: s.pile[s.pile.length - 1], color: s.color, dir: s.dir, turn: s.turn, drawn: s.turn === pid && s.drawn != null,
-      catchable: s.catchable, said: hand ? s.said.has(pid) : false,
+      catchable: s.catchable, said: hand ? s.said.has(pid) : false, deadline: s.since + TURN_MS, total: TURN_MS, anyColor: t.config.anyColor, lastCount: s.lastCount || 1,
     };
   },
   reset(t) { t.s = {}; },

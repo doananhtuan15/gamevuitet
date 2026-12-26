@@ -1,7 +1,8 @@
 'use strict';
 /* Âm thanh (tổng hợp + giọng gọi số), pháo giấy, biểu cảm, cánh hoa. */
 const FX = (() => {
-  let ac, voiceBuf, voiceMap, voiceRaw, voiceSrc;
+  let ac, voiceBuf, voiceMap, voiceRaw, voiceSrc, mGain, mSrc, mIndex = 0, mBusy = false;
+  const tracks = {};
   const on = () => { try { return localStorage.getItem('tet_sound') !== 'off'; } catch { return true; } };
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function ctx() {
@@ -19,7 +20,29 @@ const FX = (() => {
     if (!c) return;
     if (c.state !== 'running') await c.resume().catch(() => {});
     decode();
+    music();
   }
+  // nhạc xuân: phát lần lượt các bản, nhỏ lại khi đọc số
+  async function music() {
+    const want = (() => { try { return localStorage.getItem('tet_music') !== 'off'; } catch { return true; } })();
+    if (!want) { const s = mSrc; mSrc = null; try { s?.stop(); } catch {} return; }
+    if (mSrc || mBusy || !ac || ac.state !== 'running') return;
+    mBusy = true;
+    try {
+      const name = ['nhac1', 'nhac2'][mIndex % 2];
+      tracks[name] ||= await fetch(name + '.mp3').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b));
+      if (!mGain) { mGain = ac.createGain(); mGain.gain.value = .2; mGain.connect(ac.destination); }
+      const src = ac.createBufferSource(); src.buffer = tracks[name]; src.connect(mGain);
+      src.onended = () => { if (mSrc === src) { mSrc = null; mIndex++; music(); } };
+      src.start(); mSrc = src;
+    } catch {} finally { mBusy = false; }
+  }
+  function duck(sec) {
+    if (!mGain) return;
+    const g = mGain.gain, t = ac.currentTime;
+    g.cancelScheduledValues(t); g.setTargetAtTime(.05, t, .05); g.setTargetAtTime(.2, t + sec, .3);
+  }
+  document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume().then(music).catch(() => {}); });
   for (const ev of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(ev, unlock, { passive: true });
   function loadVoice() {
     if (voiceMap) return;
@@ -37,6 +60,7 @@ const FX = (() => {
     try { voiceSrc?.stop(); } catch {}
     voiceSrc = ac.createBufferSource(); voiceSrc.buffer = voiceBuf; voiceSrc.connect(ac.destination);
     voiceSrc.start(0, ...voiceMap[key]);
+    duck(voiceMap[key][1]);
     return true;
   }
   function tone(freq, at, dur, type = 'sine', vol = .15, to) {
@@ -57,6 +81,7 @@ const FX = (() => {
     lose: () => [392, 330, 262].forEach((f, i) => tone(f, i * .2, .3, 'sine')),
     tick: () => tone(1200, 0, .06, 'sine', .15),
     turn: () => { tone(880, 0, .12); tone(1175, .12, .2); navigator.vibrate?.(120); },
+    boom: () => { tone(140, 0, .35, 'sine', .25, 40); for (let i = 0; i < 8; i++) tone(1500 + Math.random() * 2500, .08 + i * .04, .05, 'square', .03); },
     stone: () => tone(300 + Math.random() * 100, 0, .06, 'triangle', .2),
   };
   function sfx(name) { if (on() && ac && ac.state === 'running') SFX[name]?.(); }
@@ -75,6 +100,22 @@ const FX = (() => {
       setTimeout(() => p.remove(), 5000);
     }
   }
+  function fireworks() {
+    if (still) return;
+    for (let k = 0; k < 5; k++) setTimeout(() => {
+      const x = 10 + Math.random() * 80, y = 10 + Math.random() * 45, hue = Math.random() * 360;
+      const box = document.createElement('div');
+      box.className = 'firework'; box.style.cssText = `left:${x}vw;top:${y}vh`;
+      for (let i = 0; i < 28; i++) {
+        const a = i / 28 * Math.PI * 2, r = 60 + Math.random() * 60, p = document.createElement('i');
+        p.style.cssText = `--x:${Math.cos(a) * r}px;--y:${Math.sin(a) * r}px;background:hsl(${hue + (i % 3) * 25} 100% 65%)`;
+        box.append(p);
+      }
+      document.body.append(box);
+      sfx('boom');
+      setTimeout(() => box.remove(), 1300);
+    }, k * 350);
+  }
   function float(emoji, name) {
     const d = document.createElement('div');
     d.className = 'floater';
@@ -92,5 +133,5 @@ const FX = (() => {
       box.append(p);
     }
   }
-  return { loadVoice, say, sfx, confetti, float, still, ready: () => ac?.state === 'running' && !!voiceBuf };
+  return { music, fireworks, loadVoice, say, sfx, confetti, float, still, ready: () => ac?.state === 'running' && !!voiceBuf };
 })();

@@ -43,6 +43,7 @@ function settle(t, ctx) {
   s.reveal = true;
   ctx.finish(winners, 'Lật bài!', lines.join('\n'), losers);
 }
+const TURN_MS = 30000;
 function next(t, ctx) {
   const s = t.s;
   s.i++; s.since = Date.now();
@@ -81,10 +82,13 @@ module.exports = {
     if (turnOf(t.s) !== pid) fail('Chưa đến lượt bạn');
     if (m.a === 'hit') hit(t, ctx); else if (m.a === 'stay') stay(t, ctx);
   },
-  skip(t, ctx) {
-    const p = turnOf(t.s);
-    if (ctx.online(p) || Date.now() - t.s.since < 30000) fail('Chỉ bỏ lượt khi người đó mất kết nối trên 30 giây');
-    next(t, ctx);
+  // quá 30 giây: máy rút hộ cho đủ điểm rồi dằn
+  tick(t, now, ctx) {
+    const s = t.s;
+    if (s.reveal || now - s.since < TURN_MS) return false;
+    const p = turnOf(s), h = s.hands[p];
+    if (score(h) < (p === s.dealer ? 15 : 16) && h.length < 5) hit(t, ctx); else next(t, ctx);
+    return true;
   },
   view(t, pid) {
     const s = t.s;
@@ -92,7 +96,7 @@ module.exports = {
     const hands = {};
     for (const p in s.hands) hands[p] = (s.reveal || p === pid) ? s.hands[p] : s.hands[p].map(() => -1);
     const mine = s.hands[pid];
-    return { hands, dealer: s.dealer, turn: s.reveal ? null : turnOf(s), myText: mine ? text(mine) : '' };
+    return { hands, dealer: s.dealer, order: s.order, i: s.i, turn: s.reveal ? null : turnOf(s), deadline: s.since + TURN_MS, total: TURN_MS, myText: mine ? text(mine) : '' };
   },
   reset(t) { t.s = {}; },
   _test: { score, rank, compare },

@@ -249,6 +249,7 @@ const TL = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2'];
 const tlCard = (c, attrs, cls) => card(TL[c >> 2], c & 3, attrs, cls);
 const tienlen = {
   icon: '🃏', name: 'Tiến lên miền Nam', noSkip: true,
+  config: t => t.phase === 'playing' ? '' : ` <label>Phạt chặt/thối ${select('penalty', t.config.penalty, [['std', 'Chuẩn'], ['x2', 'Gấp đôi'], ['off', 'Tắt']])}</label> ${check('freeChop', t.config.freeChop, 'Đôi thông chặt heo không cần vòng')} ${check('endAtFirst', t.config.endAtFirst, 'Kết thúc khi có người Nhất')} ${check('white', t.config.white, 'Tới trắng')}`,
   render(t) {
     const v = t.v, me = App.st.me, playing = t.phase === 'playing';
     skeleton('tl', `<div class="felt four"><div class="dir">↺ Ngược chiều kim đồng hồ</div><div id="tl-bottom" class="pos bottom"></div><div id="tl-right" class="pos right"></div><div id="tl-top" class="pos top"></div><div id="tl-left" class="pos left"></div><div id="tl-center"></div></div><div id="tl-hand"></div>`);
@@ -264,7 +265,7 @@ const tienlen = {
         const turn = playing && v.turn === id, count = v.counts?.[id];
         const rank = v.order?.indexOf(id);
         h = `<div class="who ${turn ? 'turn' : ''}">${turn ? `<span class="ring" data-deadline="${v.deadline}" data-total="${v.total}" ${id === me ? 'data-mine="1"' : ''}><span></span></span>` : avatar(id)}<b>${nm(id)}</b>
-          ${count != null ? `<small>${rank >= 0 ? ['🥇 Nhất', '🥈 Nhì', '🥉 Ba'][rank] || 'Tư' : '🂠 ' + count + ' lá'}</small>` : '<small>đang chờ</small>'}
+          ${count != null ? `<small>${rank >= 0 ? ['🥇 Nhất', '🥈 Nhì', '🥉 Ba'][rank] || 'Tư' : v.frozen.includes(id) ? '🥶 Cóng' : '🂠 ' + count + ' lá'}</small>` : '<small>đang chờ</small>'}
           ${playing && v.passed?.includes(id) ? '<em>Bỏ lượt</em>' : ''}</div>
           ${id !== me && count ? `<div class="backs">${'<i class="pc back"></i>'.repeat(count)}</div>` : ''}`;
       }
@@ -281,43 +282,126 @@ const tienlen = {
     for (const c of App.sel) if (!v.hand?.includes(c)) App.sel.delete(c);
     const mine = playing && v.turn === me;
     turnBuzz('tl' + v.deadline, mine);
-    const deal = v.hand?.length === 13 && App.local.dealt !== v.hand.join();
+    if (!v.hand) { setHTML('#tl-hand', ''); return; }
+    const deal = v.hand.length === 13 && App.local.dealt !== v.hand.join();
     if (deal) App.local.dealt = v.hand.join();
-    setHTML('#tl-hand', v.hand ? `<div class="card ${mine ? 'myturn' : ''}"><div class="hand fan ${deal ? 'deal' : ''}">${v.hand.map(c => tlCard(c, `data-ui="sel" data-c="${c}"`, App.sel.has(c) ? 'sel' : '')).join('')}</div>
-      <div class="row center" style="margin-top:12px"><button class="primary big" data-ui="play" ${mine && App.sel.size ? '' : 'disabled'}>Đánh bài</button>${btn('pass', 'Bỏ lượt', {}, 'big', !mine || !v.last)}<button data-ui="clear">Bỏ chọn</button></div></div>` : '');
+    const mode = store.get('sort') || 'rank';
+    let hand = TL_RULES.arrange(v.hand, mode === 'manual' ? 'rank' : mode);
+    if (mode === 'manual' && App.local.order) hand = [...App.local.order.filter(c => v.hand.includes(c)), ...hand.filter(c => !App.local.order.includes(c))];
+    App.local.shown = hand;
+    const picked = [...App.sel], label = picked.length ? TL_RULES.describe(picked) || 'Chưa thành bộ' : 'Chạm lá để chọn · kéo để đổi chỗ';
+    const free = playing && t.config.freeChop && v.passed.includes(me) && v.last && /đôi thông/.test(TL_RULES.describe(picked) || '');
+    setHTML('#tl-hand', `<div class="card ${mine ? 'myturn' : ''}">
+      <div class="sorts">Xếp nhanh: ${[['rank', 'Theo số'], ['suit', 'Theo chất'], ['group', 'Gom đôi'], ['straight', 'Gom sảnh']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-ui="sort" data-v="${k}">${l}</button>`).join('')}<button class="${mode === 'manual' ? 'on' : ''}" data-ui="group">Gom lá chọn</button></div>
+      <div class="hand fan ${deal ? 'deal' : ''}">${hand.map(c => tlCard(c, `data-ui="sel" data-c="${c}"`, App.sel.has(c) ? 'sel' : '')).join('')}</div>
+      <p class="pickinfo">${label}</p>
+      <div class="row center"><button class="primary big" data-ui="play" ${(mine || free) && TL_RULES.describe(picked) ? '' : 'disabled'}>Đánh bài</button>${btn('pass', 'Bỏ lượt', {}, 'big', !mine || !v.last)}<button data-ui="hint">💡 Gợi ý</button><button data-ui="clear">Bỏ chọn</button></div></div>`);
   },
   ui(name, d) {
-    if (name === 'sel') { const c = Number(d.c); App.sel.has(c) ? App.sel.delete(c) : App.sel.add(c); FX.sfx('card'); }
+    const v = App.st.table.v;
+    const lastCombo = v.last ? TL_RULES.classify(v.last.cards) : null;
+    const plays = () => TL_RULES.findPlays(v.hand, lastCombo).filter(x => v.mustInclude == null || x.includes(v.mustInclude));
+    if (name === 'sel') {
+      const c = Number(d.c);
+      if (App.sel.has(c)) App.sel.delete(c);
+      else {
+        // chọn lẹ: đang phải chặn đôi/sám/sảnh thì chạm 1 lá là nhấc cả bộ
+        const auto = !App.sel.size && lastCombo && lastCombo.len > 1 && v.turn === App.st.me && plays().find(x => x.length === v.last.cards.length && x.includes(c));
+        (auto || [c]).forEach(x => App.sel.add(x));
+      }
+      FX.sfx('card');
+    }
     if (name === 'clear') App.sel.clear();
-    if (name === 'play') return act('play', { cards: [...App.sel] });
+    if (name === 'sort') { store.set('sort', d.v); App.local.order = null; FX.sfx('card'); }
+    if (name === 'group') {
+      if (!App.sel.size) return toast('Chọn vài lá rồi bấm để gom về bên trái');
+      App.local.order = [...App.local.shown.filter(c => App.sel.has(c)), ...App.local.shown.filter(c => !App.sel.has(c))];
+      store.set('sort', 'manual'); App.sel.clear();
+    }
+    if (name === 'hint') {
+      const list = plays();
+      if (!list.length) return toast('Không có bài chặn được – bỏ lượt nhé');
+      App.local.hint = ((App.local.hint ?? -1) + 1) % list.length;
+      App.sel = new Set(list[App.local.hint]);
+    }
+    if (name === 'play') { App.local.hint = null; return act('play', { cards: [...App.sel] }); }
     render();
   },
 };
+// kéo thả để tự xếp bài (chuột và cảm ứng)
+(() => {
+  let drag = null, dragged = 0;
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest('#tl-hand .pc');
+    if (el) drag = { el, x: e.clientX, moved: false };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 10) drag.moved = true;
+    if (drag.moved) { drag.el.style.translate = `${dx}px -18px`; drag.el.style.zIndex = 9; }
+  });
+  const drop = e => {
+    if (!drag) return;
+    const { el, moved } = drag; drag = null;
+    el.style.translate = ''; el.style.zIndex = '';
+    if (!moved || e.type === 'pointercancel' || !el.isConnected) return;
+    dragged = Date.now();
+    const card = Number(el.dataset.c);
+    const rest = [...document.querySelectorAll('#tl-hand .pc')].filter(x => x !== el);
+    let at = rest.findIndex(x => { const r = x.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+    if (at < 0) at = rest.length;
+    const order = rest.map(x => Number(x.dataset.c));
+    order.splice(at, 0, card);
+    App.local.order = order; store.set('sort', 'manual'); render();
+  };
+  document.addEventListener('pointerup', drop);
+  document.addEventListener('pointercancel', drop);
+  document.addEventListener('click', e => { if (Date.now() - dragged < 250 && e.target.closest('#tl-hand')) { e.stopPropagation(); e.preventDefault(); } }, true);
+})();
 
 /* ---------- XÌ DÁCH ---------- */
 const XD = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const xidach = {
-  icon: '♠️', name: 'Xì dách',
+  icon: '♠️', name: 'Xì dách', noSkip: true,
   config: t => t.phase === 'playing' ? '' : ` <label>Nhà cái ${select('dealer', t.config.dealer, [['', 'Người vào bàn đầu'], ...t.seats.map(id => [id, nm(id)])])}</label>`,
   render(t) {
-    const v = t.v, me = App.st.me;
+    const v = t.v, me = App.st.me, playing = t.phase === 'playing';
+    skeleton('xd', '<div class="round"><div id="xd-seats"></div><div id="xd-center"></div></div><div id="xd-mine"></div>');
     if (!v.hands) App.local.counts = {};
-    if (!v.hands) return setHTML('#play', '<div class="card muted">2–10 người, một người làm cái. Con cần từ 16 điểm, cái từ 15 điểm mới được dằn.</div>');
-    const ids = Object.keys(v.hands).sort((a, b) => (b === me) - (a === me));
+    const ids = t.seats.filter(Boolean).filter(id => !v.hands || v.hands[id]);
+    const n = ids.length, at = Math.max(0, ids.indexOf(me));
+    const queue = v.hands ? [...v.order, v.dealer] : [];
     const before = App.local.counts || {};
-    let h = '<div class="felt xd">' + ids.map(id => `<div class="seat ${v.turn === id ? 'turn' : ''} ${id === v.dealer ? 'dealer' : ''}">${avatar(id)} <b>${nm(id)}</b> ${id === v.dealer ? '<em>🎩 Cái</em>' : ''} ${id === me ? `<em>${v.myText}</em>` : ''}<div class="hand">${v.hands[id].map((c, i) => c < 0 ? `<span class="pc back ${i >= (before[id] || 0) ? 'dealt' : ''}"></span>` : card(XD[c >> 2], c & 3, '', i >= (before[id] || 0) ? 'dealt' : '')).join('')}</div></div>`).join('');
-    const counts = Object.fromEntries(ids.map(id => [id, v.hands[id].length]));
-    if (ids.some(id => counts[id] > (before[id] || 0))) FX.sfx('card');
+    // người đi sau nằm bên phải (ngược chiều kim đồng hồ), mình ngồi dưới cùng
+    setHTML('#xd-seats', ids.map((id, k) => {
+      const a = Math.PI / 2 - ((k - at + n) % n) / n * Math.PI * 2;
+      const x = 50 + 37 * Math.cos(a), y = 50 + 39 * Math.sin(a);
+      const no = queue.indexOf(id) + 1, done = playing && no && no - 1 < v.i, turn = playing && v.turn === id;
+      return `<div class="rseat ${turn ? 'turn' : ''} ${done ? 'done' : ''}" style="left:${x}%;top:${y}%">
+        <span class="badge">${id === v.dealer ? '🎩' : no || ''}</span>${avatar(id)}<b>${nm(id)}</b>
+        ${v.hands ? `<div class="mini">${v.hands[id].map((c, i) => c < 0 ? `<span class="pc back ${i >= (before[id] || 0) ? 'dealt' : ''}"></span>` : card(XD[c >> 2], c & 3, '', i >= (before[id] || 0) ? 'dealt' : '')).join('')}</div>` : ''}
+        <em>${turn ? 'Đang bóc' : done ? 'Đã dằn ✓' : id === v.dealer ? 'Nhà cái' : ''}</em></div>`;
+    }).join(''));
+    if (!v.hands) { setHTML('#xd-center', '<p>2–10 người<br><small>Con ≥16, cái ≥15 mới được dằn</small></p>'); setHTML('#xd-mine', ''); return; }
+    const next = queue[v.i + 1];
+    setHTML('#xd-center', playing
+      ? `<span class="ring" data-deadline="${v.deadline}" data-total="${v.total}" ${v.turn === me ? 'data-mine="1"' : ''}><span></span></span><b>${v.turn === me ? 'LƯỢT BẠN' : 'Lượt ' + nm(v.turn)}</b>${next ? `<small>Kế tiếp: ${next === me ? 'bạn' : nm(next)}</small>` : '<small>Lượt cuối</small>'}`
+      : '<b>Lật bài!</b>');
+    const mine = v.hands[me];
+    setHTML('#xd-mine', mine ? `<div class="card ${v.turn === me ? 'myturn' : ''}"><div class="hand">${mine.map((c, i) => card(XD[c >> 2], c & 3, '', i >= (before[me] || 0) ? 'dealt' : '')).join('')}</div><p class="pickinfo">${v.myText}${me === v.dealer ? ' · bạn làm cái' : ''}</p>
+      ${v.turn === me ? `<div class="row center">${btn('hit', '🂠 Bóc bài', {}, 'primary big')}${btn('stay', 'Dằn (đủ rồi)', {}, 'big')}</div>` : ''}</div>` : '');
+    const counts = Object.fromEntries(Object.entries(v.hands).map(([id, h]) => [id, h.length]));
+    if (Object.keys(counts).some(id => counts[id] > (before[id] || 0))) FX.sfx('card');
     App.local.counts = counts;
     turnBuzz('xd' + v.turn, v.turn === me);
-    if (v.turn === me) h += `<div class="row center" style="margin-top:12px">${btn('hit', 'Rút bài', {}, 'primary')}${btn('stay', 'Dằn (đủ rồi)')}</div>`;
-    setHTML('#play', h + '</div>');
   },
 };
 
 /* ---------- BẦU CUA ---------- */
-const GOURD = '<svg viewBox="0 0 60 70" aria-hidden="true"><path d="M30 14c-9 0-13 9-9 17-10 4-15 12-15 21 0 11 11 16 24 16s24-5 24-16c0-9-5-17-15-21 4-8 0-17-9-17z" fill="#7cb342"/><path d="M30 14c0-6 3-9 9-10" stroke="#5d4037" stroke-width="4" fill="none"/></svg>';
-const BC = [['Nai', '<i>🦌</i>'], ['Bầu', GOURD], ['Gà', '<i>🐓</i>'], ['Cá', '<i>🐟</i>'], ['Cua', '<i>🦀</i>'], ['Tôm', '<i>🦐</i>']];
+const GOURD = '<svg viewBox="0 0 60 70" aria-hidden="true"><defs><radialGradient id="gd" cx=".35" cy=".4"><stop offset="0" stop-color="#d4f06a"/><stop offset="1" stop-color="#3f7d20"/></radialGradient></defs><path d="M30 14c-9 0-13 9-9 17-10 4-15 12-15 21 0 11 11 16 24 16s24-5 24-16c0-9-5-17-15-21 4-8 0-17-9-17z" fill="url(#gd)"/><ellipse cx="21" cy="46" rx="5" ry="9" fill="#fff" opacity=".35"/><path d="M30 14c0-6 3-9 9-10" stroke="#5d4037" stroke-width="4" fill="none"/></svg>';
+const pic = n => `<img src="img/${n}.png" alt="">`;
+const BC = [['Nai', pic('nai')], ['Bầu', GOURD], ['Gà', pic('ga')], ['Cá', pic('ca')], ['Cua', pic('cua')], ['Tôm', pic('tom')]];
 const baucua = {
   icon: '🦀', name: 'Bầu cua', noStart: true,
   render(t) {
@@ -347,33 +431,58 @@ const baucua = {
 /* ---------- BÀI MÀU ---------- */
 const UNOV = { skip: '⊘', rev: '⇄', wild: '★' };
 const COLORS = ['Đỏ', 'Vàng', 'Xanh lá', 'Xanh dương'];
-const unoCard = (c, attrs = '', cls = '') => `<button class="uc u${c.c} ${cls}" ${attrs}>${UNOV[c.v] || c.v}</button>`;
+const unoCard = (c, attrs = '', cls = '') => { const f = UNOV[c.v] || c.v; return `<button class="uc u${c.c} ${cls}" ${attrs}><small>${f}</small><span class="oval">${f}</span><small class="br">${f}</small></button>`; };
 const mau = {
-  icon: '🎴', name: 'Bài Màu (kiểu Uno)',
+  icon: '🎴', name: 'Bài Màu (kiểu Uno)', noSkip: true,
+  config: t => t.phase === 'playing' ? '' : check('anyColor', t.config.anyColor, 'Hạ cùng số khác màu'),
   render(t) {
     const v = t.v, me = App.st.me;
-    if (!v.counts) return setHTML('#play', '<div class="card muted">2–10 người, mỗi người 7 lá. Đánh cùng màu hoặc cùng số. Còn 1 lá nhớ hô "Một lá!".</div>');
+    if (!v.counts) return setHTML('#play', '<div class="card muted">2–10 người, mỗi người 7 lá. Đánh cùng màu hoặc cùng số; các lá giống hệt nhau hạ được cùng lúc. Còn 2 lá phải hô "UNO!".</div>');
     const playing = t.phase === 'playing', mine = playing && v.turn === me;
-    let h = `<div class="card"><div class="people">${Object.entries(v.counts).map(([id, n]) => playerLine(id, `🂠 ${n}`, playing && v.turn === id)).join('')}</div>
-      <div class="felt mid glow${v.color}"><div class="dir">Màu: ${COLORS[v.color]} · Chiều ${v.dir > 0 ? '→' : '←'}</div><div class="hand">${unoCard(v.top, '', App.local.top !== v.top.id ? 'land' : '')}</div></div></div>`;
-    if (App.local.top !== v.top.id) { if (App.local.top != null) FX.sfx('card'); App.local.top = v.top.id; }
-    turnBuzz('mau' + v.turn, mine);
+    let sel = (App.local.pick || []).filter(id => v.hand?.some(c => c.id === id));
+    if (!mine) sel = [];
+    App.local.pick = sel;
+    const hand = v.hand ? v.hand.slice().sort((a, b) => a.c - b.c || a.v.localeCompare(b.v)) : [];
+    const first = hand.find(c => c.id === sel[0]);
+    const others = t.seats.filter(id => v.counts[id] != null);
+    let h = `<div class="card uno-top"><div class="players">${others.map(id => `<div class="uplayer ${playing && v.turn === id ? 'turn' : ''}">${playing && v.turn === id ? `<span class="ring" data-deadline="${v.deadline}" data-total="${v.total}" ${id === me ? 'data-mine="1"' : ''}><span></span></span>` : avatar(id)}<b>${nm(id)}</b><small>🂠 ${v.counts[id]}</small></div>`).join('')}</div>
+      <div class="felt mid glow${v.color}"><div class="dir">Màu: ${COLORS[v.color]} · Chiều ${v.dir > 0 ? '↻ xuôi' : '↺ ngược'}</div>
+      <div class="hand"><button class="uc deck" data-act="draw" ${mine && !v.drawn ? '' : 'disabled'} aria-label="Rút bài"><span class="oval">RÚT</span></button>${unoCard(v.top, '', App.local.top !== v.top.id ? 'land' : '')}${v.lastCount > 1 ? `<span class="times">×${v.lastCount}</span>` : ''}</div></div></div>`;
     if (v.hand) {
-      h += '<div class="card">';
-      if (App.local.wild != null && mine) h += `<div class="row center">Chọn màu: ${COLORS.map((c, i) => `<button class="u${i}" style="color:#fff" data-ui="color" data-v="${i}">${c}</button>`).join('')}</div>`;
-      h += `<div class="hand">${v.hand.slice().sort((a, b) => a.c - b.c || a.v.localeCompare(b.v)).map(c => unoCard(c, `data-ui="card" data-id="${c.id}" data-w="${c.c === 4 ? 1 : ''}" ${playing && v.playable.includes(c.id) ? '' : 'disabled'}`, v.playable.includes(c.id) ? 'can' : '')).join('')}</div>
-      <div class="row center" style="margin-top:10px">${v.drawn ? btn('pass', 'Giữ lá vừa rút, qua lượt') : btn('draw', 'Rút 1 lá', {}, 'primary', !mine)}
-      ${btn('say', v.said ? '✓ Đã hô' : '☝️ Một lá!', {}, '', !playing || v.hand.length > 2 || v.said)}
-      ${v.catchable && v.catchable !== me ? btn('catch', 'Bắt lỗi ' + nm(v.catchable) + '!', {}, 'primary') : ''}</div></div>`;
+      h += `<div class="card ${mine ? 'myturn' : ''}">`;
+      if (App.local.wild && mine) h += `<div class="row center">Chọn màu: ${COLORS.map((c, i) => `<button class="u${i} colorbtn" data-ui="color" data-v="${i}">${c}</button>`).join('')}</div>`;
+      h += `<div class="hand uhand">${hand.map(c => {
+        const ok = playing && (first ? c.v === first.v && (v.anyColor || c.c === first.c) : v.playable.includes(c.id));
+        return unoCard(c, `data-ui="card" data-id="${c.id}" ${ok || sel.includes(c.id) ? '' : 'disabled'}`, `${ok ? 'can' : ''} ${sel.includes(c.id) ? 'chosen' : ''}`);
+      }).join('')}</div><div class="row center" style="margin-top:10px">
+      ${sel.length ? `<button class="primary big" data-ui="drop">Hạ ${sel.length} lá</button><button data-ui="unpick">Bỏ chọn</button>` : v.drawn && mine ? btn('pass', 'Giữ lá vừa rút, qua lượt') : btn('draw', 'Rút 1 lá', {}, '', !mine)}
+      ${playing && (v.hand.length <= 2 || (mine && v.hand.length <= 4)) ? `<button class="unobtn ${v.said ? 'said' : ''}" data-act="say" ${v.said ? 'disabled' : ''}>${v.said ? '✓ Đã hô UNO' : '📣 HÔ UNO!'}</button>` : ''}
+      ${v.catchable && v.catchable !== me ? btn('catch', '🚨 Bắt lỗi ' + nm(v.catchable) + ' chưa hô!', {}, 'primary') : ''}</div></div>`;
     }
     setHTML('#play', h);
+    if (App.local.top !== v.top.id) { if (App.local.top != null) FX.sfx('card'); App.local.top = v.top.id; }
+    turnBuzz('mau' + v.turn, mine);
   },
   ui(name, d) {
+    const v = App.st.table.v;
+    const send = (ids, color) => { App.local.pick = []; App.local.wild = false; act('play', { ids, color }); };
+    const go = ids => {
+      const top = v.hand.find(c => c.id === ids.at(-1));
+      if (top.c === 4) { App.local.pick = ids; App.local.wild = true; return render(); }
+      send(ids);
+    };
     if (name === 'card') {
-      if (d.w) { App.local.wild = Number(d.id); return render(); }
-      App.local.wild = null; act('play', { id: Number(d.id) });
+      const id = Number(d.id), sel = App.local.pick || [], c = v.hand.find(x => x.id === id);
+      const twins = v.hand.some(x => x.id !== id && x.v === c.v && (v.anyColor || x.c === c.c));
+      if (sel.includes(id)) App.local.pick = sel.filter(x => x !== id);
+      else if (sel.length) App.local.pick = [...sel, id];
+      else if (twins) App.local.pick = [id];
+      else return go([id]);
+      App.local.wild = false; FX.sfx('card'); render();
     }
-    if (name === 'color') { act('play', { id: App.local.wild, color: Number(d.v) }); App.local.wild = null; }
+    if (name === 'drop') go(App.local.pick);
+    if (name === 'unpick') { App.local.pick = []; App.local.wild = false; render(); }
+    if (name === 'color') send(App.local.pick, Number(d.v));
   },
 };
 

@@ -21,6 +21,8 @@ Gói Free ngủ sau 15 phút không có ai, lần mở sau chờ khoảng 1 phú
 3. Người chơi tải lại trang. Đừng cập nhật lúc đang chơi.
 
 ## Nguồn
+- Hình 3D: Fluent Emoji của Microsoft (MIT).
+- Nhạc xuân: giai điệu gốc soạn riêng cho game, tạo bằng tools/nhac.py.
 - Giọng gọi số tạo bằng Piper, mô hình vi_VN-vais1000-medium (bộ dữ liệu VAIS-1000, giấy phép CC BY 4.0).
 - Mã QR: qrcode-generator của Kazuhiko Arase (MIT).
 - Hình 4 linh vật cắt từ ảnh bạn gửi.
@@ -33,11 +35,16 @@ Gói Free ngủ sau 15 phút không có ai, lần mở sau chờ khoảng 1 phú
 ## Luật đã chọn (chỗ bạn chưa ghi rõ)
 - Lô tô: hệ thống tự khoanh số và tự báo kinh khi đủ 5 số một hàng; kinh trùng thì chia hũ. Giá mỗi vé = mức cược.
 - Cá ngựa: "chân chuồng ×2" = đá ngựa đang ở 2 ô cuối vòng của nó thì người bị đá mất gấp đôi.
-- Tiến lên: nhất ăn bét (×2 nếu từ 3 người), 4 người thì nhì ăn ba; có chặt heo, 3–4 đôi thông, tứ quý, tới trắng.
 - Xì dách: xì bàng > xì dách > ngũ linh > điểm; xì bàng ăn gấp đôi.
 - Bầu cua: nhà cái là hệ thống, chủ phòng bấm lắc.
-- Bài Màu: luật kiểu Uno, không cộng dồn +2/+4.
+- Bài Màu: luật kiểu Uno; không đỡ +2/+4 (chỉ cộng dồn khi một người hạ nhiều lá cùng lúc).
 - Ô ăn quan: quan = 10 điểm, không áp dụng "quan non".
+
+## Thay đổi ở bản 3
+- Tiến lên theo tài liệu "Điều chỉnh TLMN": chặt heo/hàng, chặt chồng, thối, cóng, tới trắng, nút Cách chơi. Chủ phòng chỉnh được mức phạt.
+- Mức đã chọn (tài liệu để tuỳ cấu hình): heo đen 1×, heo đỏ 2×, 3 đôi thông 3×, tứ quý 4×, 4 đôi thông 6×, cóng 3× mức cược. Tiền thối/cóng trả cho người Nhất.
+- Xì dách bàn tròn, mỗi lượt 30 giây. Uno hạ cùng lúc lá giống nhau, hô UNO khi còn 2 lá, mỗi lượt 30 giây.
+- Nút 🎵 bật/tắt nhạc, 🔊 bật/tắt tiếng.
 
 ## Thay đổi ở bản 2
 - Cá ngựa 56 ô. Tiến lên: mỗi lượt 20 giây, hết giờ là bỏ lượt; nếu đang cầm cái thì cái chuyển sang người kế.

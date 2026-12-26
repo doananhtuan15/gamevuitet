@@ -15,6 +15,7 @@
 <header id="top" hidden>
   <div class="brand">✳ Hội Tết <small>cùng nhau</small></div>
   <button id="back" class="ghost" hidden>← Sảnh game</button>
+  <button id="music" class="ghost" aria-label="Nhạc xuân">🎵</button>
   <button id="mute" class="ghost" aria-label="Âm thanh">🔊</button>
   <div id="meinfo"></div>
 </header>
@@ -24,6 +25,7 @@
     <p class="eyebrow">KHAI XUÂN GỌI SỐ · HỘI BẠN SUM VẦY</p>
     <h1>Tết này chung hội.<em>Gọi số, đón niềm vui!</em></h1>
     <p>Bảy trò chơi ngày Tết, một mã phòng cho cả nhà.</p>
+    <div class="decor" aria-hidden="true"><img src="img/phao.png" alt=""><img src="img/lixi.png" alt=""><img src="img/hoa.png" alt=""><img src="img/xu.png" alt=""></div>
     <div class="balls"><i>08</i><i>26</i><i>79</i></div>
   </div>
   <form class="card join" id="joinform">
@@ -54,10 +56,13 @@
 
 <div id="react" hidden><div id="emotes" hidden></div><button id="reactbtn" aria-label="Thả biểu cảm">😊</button></div>
 <div id="petals" aria-hidden="true"></div>
+<div class="lanterns" aria-hidden="true"><img src="img/lantern.png" alt=""><img src="img/lantern.png" alt=""></div>
 <div id="modal" hidden><div class="card"><div id="modalicon"></div><h2 id="modaltitle"></h2><p id="modalwho"></p><div id="podium"></div><pre id="modaltext"></pre><button class="primary" id="modalok">Đóng</button></div></div>
 <div id="toast" role="status" hidden></div>
 <script src="vendor/qrcode.js"></script>
 <script src="fx.js"></script>
+<script src="tlrules.js"></script>
+<script src="rules.js"></script>
 <script src="games-ui.js"></script>
 <script src="app.js"></script>
 </body>
