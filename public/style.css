@@ -1,0 +1,83 @@
+:root{--red:#a3222a;--deep:#6f111f;--gold:#f7cf73;--cream:#fffaf0;--ink:#3a1c16}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-family:'Be Vietnam Pro',system-ui,sans-serif;color:var(--ink);min-height:100vh;
+  background:url(bg.jpg) center/cover fixed,radial-gradient(circle at 15% 20%,#e0782f55,transparent 35%),radial-gradient(circle at 85% 15%,#f7cf7344,transparent 30%),linear-gradient(160deg,#9a1420,#560b18) fixed;}
+.coinbar{background:#fff3cf;text-align:center;font-size:13px;padding:6px 10px;border-bottom:2px solid #c49a45}
+.coinbar span{margin-left:8px;opacity:.75}
+header{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 16px;background:#6f111fee;color:var(--gold);position:sticky;top:0;z-index:5}
+.brand{font-weight:800;text-transform:uppercase}.brand small{display:block;font-size:10px;letter-spacing:3px;text-transform:none}
+#meinfo{font-size:13px;text-align:right}
+button,select,input{font:inherit;border-radius:10px;border:1px solid #d7b98a;padding:9px 14px;background:var(--cream);color:var(--ink)}
+button{cursor:pointer;font-weight:600;touch-action:manipulation}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:linear-gradient(#c0392f,#9b1f27);color:#fff;border-color:#9b1f27}
+button.ghost{background:transparent;color:var(--gold);border-color:#f7cf7377}
+.card{background:#fffaf0f5;border-radius:18px;padding:18px;box-shadow:0 8px 30px #0004}
+.muted{opacity:.65;font-size:13px}
+#home{display:flex;flex-wrap:wrap;gap:32px;justify-content:center;align-items:center;padding:36px 16px;max-width:1150px;margin:auto}
+.hero{color:#fff3d6;flex:1 1 340px}.eyebrow{font-size:11px;letter-spacing:2px;color:var(--gold);font-weight:800}
+.hero h1{font-size:clamp(30px,5vw,48px);margin:8px 0}.hero em{display:block;color:var(--gold);font-weight:400}
+.balls i{display:inline-grid;place-items:center;width:70px;height:70px;border-radius:50%;background:#c7382f;border:5px solid #e8704a;font-style:normal;font-weight:800;font-size:24px;margin-right:12px}
+.balls i:nth-child(2){background:#e0ae35;border-color:#f7d77a;color:#6b3510;transform:translateY(14px)}
+.join{flex:0 1 440px;display:flex;flex-direction:column;gap:9px;border-top:5px solid #d99b3b}
+.join h2{margin:0;color:var(--red)}.join p{margin:0}.or{text-align:center;font-size:12px;opacity:.6}
+main{max-width:1100px;margin:auto;padding:14px 10px 40px;display:flex;flex-direction:column;gap:14px}
+.roomcode{text-align:center}.roomcode b{display:block;font-size:40px;letter-spacing:8px;color:var(--red)}
+.people{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:#fff;border:1px solid #e3caa0;border-radius:20px;padding:4px 11px;font-size:13px}
+.chip.off{opacity:.45}.chip.ok{background:#e2f4d8;border-color:#7bb661}.chip.turn{outline:3px solid #e0a020}
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px}
+.game{padding:18px 10px;border-radius:18px;background:var(--cream);border:2px solid var(--gold);display:flex;flex-direction:column;align-items:center;gap:4px}
+.game i{font-size:42px;font-style:normal}.game small{font-weight:400;opacity:.7}.game.live{border-color:#3fa34d;box-shadow:0 0 0 3px #3fa34d66}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row.center{justify-content:center}
+#controls,#play{margin-bottom:12px}
+#play>.card+.card{margin-top:12px}
+h3{margin:0 0 10px;color:var(--red)}
+.log{color:#ffe9bd;font-size:13px;text-align:center}
+.chat summary{cursor:pointer;font-weight:600}#chatlist{max-height:180px;overflow:auto;margin:8px 0;font-size:14px}
+#chatform{display:flex;gap:8px}#chatform input{flex:1;min-width:0}
+#modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:20;padding:16px}
+#modal .card{width:min(440px,100%);text-align:center;max-height:90vh;overflow:auto}#modalicon{font-size:56px}
+pre{white-space:pre-wrap;font-family:inherit;font-size:14px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#2b0b0b;color:#fff;padding:11px 18px;border-radius:12px;z-index:30;width:max-content;max-width:92vw}
+/* lô tô */
+.current{width:120px;height:120px;border-radius:50%;margin:auto;display:grid;place-items:center;font-size:54px;font-weight:800;background:#fff;border:10px solid #c7382f}
+.board{display:grid;grid-template-columns:repeat(10,1fr);gap:3px}.board span{text-align:center;font-size:12px;padding:3px 0;border-radius:6px;background:#f0e4cc}
+.board span.hit{background:#c7382f;color:#fff;font-weight:800}
+.tickets{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+.ticket{flex:1 1 300px;max-width:430px;background:#fff;border:4px solid var(--c);border-radius:10px;overflow:hidden}
+.ticket h4{margin:0;padding:4px;text-align:center;background:var(--c);font-size:13px}
+.tg{display:grid;grid-template-columns:repeat(9,1fr)}.tg+.tg{border-top:6px solid var(--cream)}
+.tg b,.tg i{aspect-ratio:1/1.15;display:grid;place-items:center;border:1px solid #b09375;font-size:clamp(14px,4vw,21px)}
+.tg i{background:var(--c)}
+.tg b.hit::after{content:"";grid-area:1/1;width:82%;aspect-ratio:1;border:3px solid #d01f1f;border-radius:50%;background:#e8302022}
+.tg b{grid-template:100%/100%;place-items:center}.tg b span{grid-area:1/1}
+.pairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.pair{border-radius:10px;padding:6px;background:var(--c);display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.pair button{padding:6px 2px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pair button.mine{background:#2e7d32;color:#fff}
+/* bài */
+.hand{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;padding-top:10px}
+.pc{width:48px;height:68px;border-radius:8px;background:#fff;border:1px solid #999;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:19px;line-height:1.1;padding:0;color:#222}
+.pc.red{color:#c8102e}.pc.sel{transform:translateY(-10px);border:3px solid #e0a020}
+.pc.back{background:repeating-linear-gradient(45deg,#a3222a 0 6px,#c7493f 6px 12px);border-color:#f7cf73}
+.seat{border:1px solid #e3caa0;border-radius:12px;padding:8px;margin-top:8px;background:#fff8}
+.uc{width:54px;height:80px;border-radius:10px;border:3px solid #fff;box-shadow:0 2px 6px #0005;color:#fff;font-size:23px;font-weight:800;padding:0;text-shadow:0 1px 3px #0008}
+.u0{background:#d32f2f}.u1{background:#e6a400}.u2{background:#2e7d32}.u3{background:#1565c0}.u4{background:conic-gradient(#d32f2f 25%,#e6a400 0 50%,#2e7d32 0 75%,#1565c0 0)}
+.uc:disabled{opacity:.55}.uc.can{transform:translateY(-8px);outline:3px solid #222}
+/* bầu cua */
+.bc{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.bc button{display:flex;flex-direction:column;align-items:center;padding:10px 4px}
+.bc i,.die3 i{font-style:normal;font-size:46px;line-height:1.2}.bc svg,.die3 svg{width:48px;height:55px}
+.die3{display:flex;gap:10px;justify-content:center}.die3>div{width:80px;height:80px;border-radius:14px;background:#fff;border:2px solid #c49a45;display:grid;place-items:center}
+.shake{animation:shake .7s}@keyframes shake{25%{transform:rotate(-12deg) translateY(-8px)}50%{transform:rotate(12deg)}75%{transform:rotate(-6deg)}}
+/* cá ngựa */
+.horseboard{width:100%;max-width:620px;display:block;margin:auto}
+.horseboard .pick{cursor:pointer;animation:blink 1s infinite}@keyframes blink{50%{opacity:.45}}
+.dice{font-size:64px;text-align:center;line-height:1}
+/* ô ăn quan */
+.oaq{display:grid;grid-template-columns:1.3fr repeat(5,1fr) 1.3fr;gap:4px;background:#8a5a2b;padding:8px;border-radius:60px}
+.oaq button{min-height:82px;padding:2px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:1}
+.oaq .quan{grid-row:span 2;border-radius:60px}.oaq b{font-size:22px}.oaq small{font-size:11px;word-break:break-all;line-height:.9}
+.oaq .mine{background:#fff0b8}.oaq .sel{outline:4px solid #d32f2f}.oaq .path{box-shadow:inset 0 0 0 3px #e0a020}
+@media(max-width:600px){header{padding:8px 10px}.brand{font-size:12px}.brand small{display:none}header button{white-space:nowrap;padding:7px 10px;font-size:13px}#meinfo{font-size:11px}.coinbar span{display:block;font-size:11px;margin:0}.card{padding:12px}.pc{width:42px;height:60px;font-size:17px}.uc{width:46px;height:70px}.oaq{border-radius:20px}.oaq b{font-size:17px}}
