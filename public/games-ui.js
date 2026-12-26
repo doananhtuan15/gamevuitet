@@ -487,38 +487,87 @@ const mau = {
 };
 
 /* ---------- Ô ĂN QUAN ---------- */
+// vị trí các ô trên ảnh bàn cờ (đơn vị: điểm ảnh của ảnh ngang 1396 x 493): [x, y, rộng, cao]
+const OQ_W = 1396, OQ_H = 493;
+const OQ_SLOT = {
+  L: [70, 24, 164, 332], R: [1164, 24, 164, 332],
+  top: [268, 445, 620, 795, 978].map(x => [x, 54, 142, 156]),
+  bot: [270, 445, 622, 799, 978].map(x => [x, 260, 142, 156]),
+};
+OQ_SLOT.L = [66, 22, 170, 336]; OQ_SLOT.R = [1158, 22, 170, 336];
+const SPOTS = [[32, 30], [68, 30], [50, 50], [32, 70], [68, 70], [50, 22], [20, 50], [80, 50], [50, 78], [38, 40], [62, 40], [38, 62], [62, 62], [22, 22], [78, 22], [22, 78], [78, 78], [50, 36], [50, 64], [30, 52]];
+// trong ô quan, đá nằm quanh viên ngọc lớn
+const QSPOTS = Array.from({ length: 20 }, (_, k) => { const a = k * 2.4 + 1, r = 24 + (k % 3) * 5; return [50 + r * Math.cos(a), 50 + r * Math.sin(a)]; });
+function oqRect([x, y, w, h], tall) {   // đổi sang % ; màn hình dọc thì bàn xoay 90°
+  const r = tall ? { l: y / OQ_H, t: (OQ_W - x - w) / OQ_W, w: h / OQ_H, h: w / OQ_W } : { l: x / OQ_W, t: y / OQ_H, w: w / OQ_W, h: h / OQ_H };
+  return { l: r.l * 100, t: r.t * 100, w: r.w * 100, h: r.h * 100 };
+}
 const oanquan = {
   icon: '🪨', name: 'Ô ăn quan',
   render(t) {
     const v = t.v, me = App.st.me;
-    if (!v.dan) return setHTML('#play', '<div class="card muted">2 người. Mỗi ô dân 5 quân, mỗi ô quan 1 quan (10 điểm).</div>');
-    const side = t.seats.indexOf(me), flip = side === 1, playing = t.phase === 'playing', mine = playing && side === v.turn;
-    const cell = (i, quan) => `<button class="${quan ? 'quan' : ''} ${mine && !quan && (side === 0 ? i < 6 : i > 6) ? 'mine' : ''} ${App.local.cell === i ? 'sel' : ''} ${v.path.includes(i) ? 'path' : ''}" data-ui="cell" data-i="${i}">
-      <span class="stones">${v.quan[i] ? '<i class="q"></i>' : ''}${'<i></i>'.repeat(Math.min(v.dan[i], 15))}</span><b>${v.dan[i]}${v.quan[i] ? '+Q' : ''}</b></button>`;
-    // người xem phía dưới luôn đi từ trái sang phải
+    const side = t.seats.indexOf(me), flip = side === 1, playing = t.phase === 'playing', tall = innerWidth < 600;
+    const dan = v.dan || [0, 5, 5, 5, 5, 5, 0, 5, 5, 5, 5, 5], quan = v.quan || [1, 0, 0, 0, 0, 0, 1];
+    const mine = playing && side === v.turn;
     const bottom = flip ? [7, 8, 9, 10, 11] : [1, 2, 3, 4, 5], top = flip ? [5, 4, 3, 2, 1] : [11, 10, 9, 8, 7];
-    let h = `<div class="card"><div class="people">${t.seats.map((id, i) => playerLine(id, `· ${v.score[i]} điểm`, playing && v.turn === i)).join('')}</div><p></p>
-      <div class="oaq">${cell(flip ? 6 : 0, true)}${top.map(i => cell(i)).join('')}${cell(flip ? 0 : 6, true)}${bottom.map(i => cell(i)).join('')}</div>`;
-    if (mine) h += App.local.cell != null
-      ? `<div class="row center" style="margin-top:10px"><button class="primary" data-ui="dir" data-v="left">⬅ Rải sang trái</button><button class="primary" data-ui="dir" data-v="right">Rải sang phải ➡</button></div>`
-      : '<p style="text-align:center">Chọn một ô vàng bên phía bạn</p>';
-    setHTML('#play', h + '</div>');
+    const at = {};
+    at[flip ? 6 : 0] = OQ_SLOT.L; at[flip ? 0 : 6] = OQ_SLOT.R;
+    top.forEach((c, k) => { at[c] = OQ_SLOT.top[k]; }); bottom.forEach((c, k) => { at[c] = OQ_SLOT.bot[k]; });
+    const cell = i => {
+      const r = oqRect(at[i], tall), isQ = i === 0 || i === 6, n = dan[i];
+      const can = mine && !isQ && n && (side === 0 ? i < 6 : i > 6);
+      const stones = (isQ ? QSPOTS : SPOTS).slice(0, Math.min(n, 20)).map(([x, y], k) => `<img class="st" src="img/da${(i * 3 + k) % 5}.png" alt="" style="left:${x}%;top:${y}%;rotate:${(i * 37 + k * 71) % 50 - 25}deg">`).join('');
+      return `<button class="cell ${isQ ? 'isq' : ''} ${can ? 'can' : ''} ${App.local.cell === i ? 'sel' : ''}" data-ui="cell" data-i="${i}" style="left:${r.l}%;top:${r.t}%;width:${r.w}%;height:${r.h}%">
+        ${quan[i] ? `<img class="bigquan" src="img/quan${i ? 1 : 0}.png" alt="quan">` : ''}${stones}<b>${n}</b></button>`;
+    };
+    let arrows = '';
+    if (mine && App.local.cell != null) {
+      const center = i => { const r = oqRect(at[i], tall); return [r.l + r.w / 2, r.t + r.h / 2]; };
+      const [x, y] = center(App.local.cell), ratio = tall ? OQ_W / OQ_H : OQ_H / OQ_W;
+      arrows = [1, -1].map(d => {
+        const [nx, ny] = center((App.local.cell + d + 12) % 12);
+        const ang = Math.atan2((ny - y) * ratio, nx - x), px = x + Math.cos(ang) * (tall ? 27 : 9.5), py = y + Math.sin(ang) * (tall ? 27 : 9.5) / ratio;
+        return `<button class="arrow" data-ui="dir" data-d="${d}" style="left:${px}%;top:${py}%" aria-label="Rải hướng này"><span style="rotate:${ang}rad">➜</span></button>`;
+      }).join('');
+    }
+    const score = i => t.seats[i] ? `<div class="oqscore ${playing && v.turn === i ? 'turn' : ''}">${avatar(t.seats[i])} <b>${nm(t.seats[i])}</b><span>💎 ${v.score?.[i] ?? 0} điểm</span></div>` : '';
+    const near = side === 1 ? 1 : 0;
+    const hint = !v.dan ? '2 người. Mỗi ô dân 5 viên, mỗi ô quan 1 viên ngọc lớn (10 điểm).' : mine ? (App.local.cell != null ? 'Chạm mũi tên để chọn hướng rải' : `Chạm một ô đang sáng (hàng ${tall ? 'bên phải' : 'dưới'})`) : '';
+    setHTML('#play', `<div class="card oqcard">${score(1 - near)}
+      <div class="oqboard ${tall ? 'tall' : ''}"><img class="bg" src="img/banco${tall ? '-doc' : ''}.webp" alt="Bàn ô ăn quan">${Object.keys(at).map(i => cell(Number(i))).join('')}${arrows}</div>
+      ${score(near)}<p class="pickinfo">${hint}</p></div>`);
     turnBuzz('oq' + v.moveId, mine);
-    if (App.local.move != null && v.moveId !== App.local.move) v.path.forEach((c, k) => setTimeout(() => {
-      const el = document.querySelector(`.oaq [data-i="${c}"]`);
-      if (el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); FX.sfx('stone'); }
-    }, k * 170));
-    App.local.move = v.moveId;
+    if (App.local.move != null && v.moveId !== App.local.move) oqFly(v.path);
+    if (v.moveId != null) App.local.move = v.moveId;
   },
   ui(name, d) {
     const v = App.st.table.v, side = App.st.table.seats.indexOf(App.st.me);
     if (name === 'cell') {
       const i = Number(d.i);
-      if (side === v.turn && (side === 0 ? i > 0 && i < 6 : i > 6) && v.dan[i]) { App.local.cell = i; render(); }
+      if (side === v.turn && (side === 0 ? i > 0 && i < 6 : i > 6) && v.dan[i]) { App.local.cell = i; FX.sfx('stone'); render(); }
     }
-    // ô ở hàng dưới tăng chỉ số từ trái sang phải với cả hai bên
-    if (name === 'dir') { act('sow', { cell: App.local.cell, dir: d.v === 'right' ? 1 : -1 }); App.local.cell = null; }
+    if (name === 'dir') { act('sow', { cell: App.local.cell, dir: Number(d.d) }); App.local.cell = null; }
   },
 };
+// viên đá bay lần lượt qua các ô đã rải
+async function oqFly(path) {
+  const board = document.querySelector('.oqboard');
+  if (!board || FX.still || document.hidden) return;
+  const center = i => { const el = board.querySelector(`[data-i="${i}"]`); return el && [el.offsetLeft + el.offsetWidth / 2, el.offsetTop + el.offsetHeight / 2]; };
+  const stone = document.createElement('img');
+  stone.src = 'img/da0.png'; stone.className = 'flying';
+  let prev = center(path[0]);
+  stone.style.translate = `${prev[0]}px ${prev[1]}px`;
+  board.append(stone);
+  for (const i of path.slice(1)) {
+    const next = center(i);
+    if (!next || !stone.isConnected) break;
+    await stone.animate([{ translate: `${prev[0]}px ${prev[1]}px`, scale: 1 }, { translate: `${(prev[0] + next[0]) / 2}px ${(prev[1] + next[1]) / 2 - 24}px`, scale: 1.5 }, { translate: `${next[0]}px ${next[1]}px`, scale: 1 }], 190).finished.catch(() => {});
+    prev = next; stone.style.translate = `${next[0]}px ${next[1]}px`;
+    board.querySelector(`[data-i="${i}"]`)?.animate([{ filter: 'brightness(1.6) drop-shadow(0 0 10px #ffd54f)' }, { filter: 'none' }], 300);
+    FX.sfx('stone');
+  }
+  stone.remove();
+}
 
 const GameUI = { loto, cangua, tienlen, xidach, baucua, mau, oanquan };

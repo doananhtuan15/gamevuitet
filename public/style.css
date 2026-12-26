@@ -265,3 +265,26 @@ summary{cursor:pointer;font-weight:600}details .board{margin-top:8px}
 
 html{background:#560b18}
 @media(min-width:900px){#home{padding-left:100px;padding-right:100px;max-width:1300px}}
+
+/* ===== Ô ăn quan: bàn ngọc ===== */
+.oqcard{background:radial-gradient(circle at 50% 40%,#2f6b58,#0f3a2e);color:#fff;border-color:#e8d9a8;padding:12px 8px}
+.oqboard{position:relative;width:100%;margin:10px auto;filter:drop-shadow(0 14px 14px #0009)}
+.oqboard.tall{max-width:330px}
+.oqboard .bg{display:block;width:100%;height:auto;aspect-ratio:1396/493}.oqboard.tall .bg{aspect-ratio:493/1396}
+.oqboard .cell{position:absolute;padding:0;background:transparent;border:0;border-radius:18%;min-width:0}
+.oqboard .cell.isq{border-radius:45%}
+.oqboard .cell.can{box-shadow:0 0 0 3px #ffc107,0 0 16px #ffc107,inset 0 0 14px #ffc10788;animation:glow 1s infinite alternate}@keyframes glow{to{box-shadow:0 0 0 3px #ffe082,0 0 6px #ffc107,inset 0 0 6px #ffc10755}}
+.oqboard .cell.sel{animation:none;box-shadow:0 0 0 4px #e53935,0 0 18px #ff7043}
+.st{position:absolute;width:31%;height:auto;translate:-50% -50%;filter:drop-shadow(0 2px 2px #0006);pointer-events:none}
+.tall .st{width:28%}
+.bigquan{position:absolute;left:50%;top:50%;translate:-50% -50%;max-width:62%;max-height:58%;filter:drop-shadow(0 5px 5px #0007);pointer-events:none}
+.oqboard .cell b{position:absolute;right:-3px;bottom:-3px;min-width:19px;height:19px;border-radius:10px;background:#1b5e4a;color:#fff;font-size:12px;display:grid;place-items:center;border:1.5px solid #f7e3a1;padding:0 3px;z-index:2}
+.arrow{position:absolute;translate:-50% -50%;width:42px;height:42px;border-radius:50%;padding:0;background:linear-gradient(#ffdd33,#ff8f00);border:3px solid #fff;font-size:20px;font-weight:800;z-index:4;box-shadow:0 4px 10px #0008;display:grid;place-items:center}
+.arrow span{display:block}
+.flying{position:absolute;left:0;top:0;width:26px;margin:-13px 0 0 -13px;z-index:5;pointer-events:none;filter:drop-shadow(0 6px 4px #0008)}
+.oqscore{display:flex;align-items:center;gap:8px;justify-content:center;background:#0004;border-radius:30px;padding:5px 14px;width:max-content;max-width:100%;margin:auto}
+.oqscore.turn{box-shadow:0 0 0 3px #ffd54f,0 0 18px #ffd54f}
+.oqcard .pickinfo{color:#ffe9a8;margin-bottom:0}
+.oqboard .isq .st{width:18%}.oqboard.tall .isq .st{width:12%}
+.bigquan{max-width:66%;max-height:60%}.tall .bigquan{max-height:74%}
+.oqboard.tall{max-width:clamp(215px,calc((100vh - 250px) * .353),300px)}

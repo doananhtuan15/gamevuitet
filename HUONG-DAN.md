@@ -25,7 +25,7 @@ Gói Free ngủ sau 15 phút không có ai, lần mở sau chờ khoảng 1 phú
 - Nhạc xuân: giai điệu gốc soạn riêng cho game, tạo bằng tools/nhac.py.
 - Giọng gọi số tạo bằng Piper, mô hình vi_VN-vais1000-medium (bộ dữ liệu VAIS-1000, giấy phép CC BY 4.0).
 - Mã QR: qrcode-generator của Kazuhiko Arase (MIT).
-- Hình 4 linh vật cắt từ ảnh bạn gửi.
+- Hình 4 linh vật, bàn và đá ô ăn quan lấy từ ảnh bạn gửi.
 
 ## Lưu ý
 - Phòng và Lá vàng lưu trong bộ nhớ máy chủ: khởi động lại là mất.
