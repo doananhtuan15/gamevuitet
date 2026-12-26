@@ -12,9 +12,10 @@ const GAMES = {
   oanquan: require('./games/oanquan'),
 };
 const MAX_PLAYERS = 20;
+const EMOTES = ['😂', '👏', '🎉', '😱', '😭', '😡', '🧧', '❤️'];
 const PORT = process.env.PORT || 3000;
 const PUB = path.join(__dirname, 'public');
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.json': 'application/json' };
 
 const server = http.createServer((req, res) => {
   let p;
@@ -25,7 +26,7 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(PUB + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Không tìm thấy'); }
-    res.writeHead(200, { 'Content-Type': (MIME[path.extname(file)] || 'application/octet-stream') + '; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': (MIME[path.extname(file)] || 'application/octet-stream') + (/\.(html|js|css|json|svg)$/.test(file) ? '; charset=utf-8' : ''), 'Cache-Control': 'no-cache' });
     res.end(data);
   });
 });
@@ -63,10 +64,10 @@ function context(room, t) {
     host: room.host,
     anyWatching: () => [...room.players.values()].some(p => p.ws),
     log: msg => { t.log.push(msg); if (t.log.length > 40) t.log.shift(); },
-    finish(winners, title, detail, losers) {
+    finish(winners, title, detail, losers, podium) {
       t.phase = 'ended';
       t.ready.clear();
-      t.result = { id: crypto.randomUUID(), winners, losers: losers || t.seats.filter(i => i && !winners.includes(i)), title, detail: detail || '', names: winners.map(i => this.name(i)) };
+      t.result = { id: crypto.randomUUID(), winners, losers: losers || t.seats.filter(i => i && !winners.includes(i)), title, detail: detail || '', names: winners.map(i => this.name(i)), podium: podium || null };
       t.deltas = {};
     },
   };
@@ -113,6 +114,23 @@ function handle(room, pid, m) {
   if (m.type === 'chat') {
     const text = String(m.text || '').trim().slice(0, 120);
     if (text) { room.chat.push({ name: me.name, text }); if (room.chat.length > 30) room.chat.shift(); }
+    return;
+  }
+  if (m.type === 'emote') {
+    if (!EMOTES.includes(m.e) || Date.now() - (me.emoteAt || 0) < 800) return;
+    me.emoteAt = Date.now();
+    for (const p of room.players.values()) send(p.ws, { type: 'emote', e: m.e, name: me.name });
+    return;
+  }
+  if (m.type === 'lixi') {
+    needHost();
+    if (Date.now() - (room.lixiAt || 0) < 60000) throw new Error('Mỗi phút chỉ phát lì xì một lần');
+    room.lixiAt = Date.now();
+    for (const p of room.players.values()) {
+      const amt = (1 + rnd(20)) * STEP;
+      p.coins += amt;
+      send(p.ws, { type: 'lixi', amt });
+    }
     return;
   }
   if (m.type === 'resetCoins') { needHost(); for (const p of room.players.values()) p.coins = START_COINS; return; }

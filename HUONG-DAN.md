@@ -15,6 +15,16 @@
 4. Gửi đường link onrender.com cho mọi người.
 Gói Free ngủ sau 15 phút không có ai, lần mở sau chờ khoảng 1 phút, và có thể bị khởi động lại bất cứ lúc nào.
 
+## Cập nhật bản mới lên Render
+1. Mở kho GitHub > Add file > Upload files, kéo thả toàn bộ nội dung thư mục này (ghi đè tệp cũ) > Commit changes.
+2. Render thường tự triển khai lại; nếu không, bấm Manual Deploy > Deploy latest commit.
+3. Người chơi tải lại trang. Đừng cập nhật lúc đang chơi.
+
+## Nguồn
+- Giọng gọi số tạo bằng Piper, mô hình vi_VN-vais1000-medium (bộ dữ liệu VAIS-1000, giấy phép CC BY 4.0).
+- Mã QR: qrcode-generator của Kazuhiko Arase (MIT).
+- Hình 4 linh vật cắt từ ảnh bạn gửi.
+
 ## Lưu ý
 - Phòng và Lá vàng lưu trong bộ nhớ máy chủ: khởi động lại là mất.
 - Ảnh nền riêng: đặt tệp `public/bg.jpg` (dùng ảnh bạn có quyền sử dụng).
@@ -28,6 +38,10 @@ Gói Free ngủ sau 15 phút không có ai, lần mở sau chờ khoảng 1 phú
 - Bầu cua: nhà cái là hệ thống, chủ phòng bấm lắc.
 - Bài Màu: luật kiểu Uno, không cộng dồn +2/+4.
 - Ô ăn quan: quan = 10 điểm, không áp dụng "quan non".
+
+## Thay đổi ở bản 2
+- Cá ngựa 56 ô. Tiến lên: mỗi lượt 20 giây, hết giờ là bỏ lượt; nếu đang cầm cái thì cái chuyển sang người kế.
+- iPhone: nếu không nghe tiếng, chạm vào màn hình một lần, kiểm tra nút 🔊 và công tắc im lặng.
 
 ## Kiểm thử
     node test/rules.js

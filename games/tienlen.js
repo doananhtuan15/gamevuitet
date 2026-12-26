@@ -36,6 +36,8 @@ function nextFrom(t, pid, filter) {
   for (let k = 1; k <= t.seats.length; k++) { const p = t.seats[(i + k) % t.seats.length]; if (filter(p)) return p; }
   return null;
 }
+const TURN_MS = 20000;
+const arm = t => { t.s.since = Date.now(); t.s.deadline = t.s.since + TURN_MS; };
 function advance(t, from) {
   const s = t.s;
   const next = nextFrom(t, from, p => active(t, p) && !s.passed.includes(p));
@@ -44,7 +46,7 @@ function advance(t, from) {
     s.turn = active(t, s.last.by) ? s.last.by : nextFrom(t, s.last.by, p => active(t, p));
     s.last = null; s.passed = [];
   }
-  s.since = Date.now();
+  arm(t);
 }
 function end(t, ctx, order, note) {
   const stake = t.config.stake, n = order.length;
@@ -55,7 +57,7 @@ function end(t, ctx, order, note) {
     if (n === 4) ctx.pay(order[2], order[1], stake);
   }
   t.s.prevWinner = order[0];
-  ctx.finish([order[0]], note ? `Tới trắng: ${note}` : 'Tới nhất!', order.map((p, i) => `Hạng ${i + 1}: ${ctx.name(p)}`).join('\n'));
+  ctx.finish([order[0]], note ? `Tới trắng: ${note}` : 'Tới nhất!', order.map((p, i) => `Hạng ${i + 1}: ${ctx.name(p)}`).join('\n'), null, order.map(p => ({ name: ctx.name(p) })));
 }
 function play(t, pid, cards, ctx) {
   const s = t.s, hand = s.hands[pid];
@@ -76,7 +78,7 @@ function play(t, pid, cards, ctx) {
   }
   s.mustInclude = null;
   s.hands[pid] = hand.filter(c => !cards.includes(c));
-  s.last = { by: pid, cards: sortH(cards.slice()), combo };
+  s.last = { by: pid, cards: sortH(cards.slice()), combo, n: ++s.seq, chop };
   if (!s.hands[pid].length) {
     s.order.push(pid);
     ctx.log(`${ctx.name(pid)} hết bài – hạng ${s.order.length}`);
@@ -101,7 +103,8 @@ module.exports = {
     const prev = t.seats.includes(t.s.prevWinner) ? t.s.prevWinner : null;
     let turn = prev, must = null;
     if (!turn) { must = Math.min(...t.seats.flatMap(p => hands[p])); turn = t.seats.find(p => hands[p].includes(must)); }
-    t.s = { hands, turn, mustInclude: must, last: null, passed: [], order: [], since: Date.now(), prevWinner: prev };
+    t.s = { hands, turn, mustInclude: must, last: null, passed: [], order: [], since: Date.now(), prevWinner: prev, seq: 0 };
+    arm(t);
     const w = t.seats.find(p => instant(hands[p]));
     if (w) end(t, ctx, [w, ...t.seats.filter(p => p !== w)], instant(hands[w]));
   },
@@ -110,15 +113,19 @@ module.exports = {
     if (m.a === 'play') play(t, pid, m.cards, ctx);
     else if (m.a === 'pass') pass(t, pid);
   },
-  skip(t, ctx) {
-    const p = t.s.turn;
-    if (ctx.online(p) || Date.now() - t.s.since < 30000) fail('Chỉ bỏ lượt khi người đó mất kết nối trên 30 giây');
-    if (t.s.last) pass(t, p); else play(t, p, [t.s.hands[p][0]], ctx);
+  // hết 20 giây: coi như bỏ lượt (đang cầm cái thì cái chuyển sang người kế)
+  tick(t, now, ctx) {
+    const s = t.s, p = s.turn;
+    if (now < s.deadline) return false;
+    ctx.log(`${ctx.name(p)} hết giờ – bỏ lượt`);
+    if (s.last) pass(t, p);
+    else { s.mustInclude = null; s.passed = []; s.turn = nextFrom(t, p, x => active(t, x)); arm(t); }
+    return true;
   },
   view(t, pid) {
     const s = t.s;
     if (!s.hands) return {};
-    return { hand: s.hands[pid] || null, counts: Object.fromEntries(Object.entries(s.hands).map(([k, v]) => [k, v.length])), turn: s.turn, last: s.last && { by: s.last.by, cards: s.last.cards }, passed: s.passed, order: s.order };
+    return { hand: s.hands[pid] || null, counts: Object.fromEntries(Object.entries(s.hands).map(([k, v]) => [k, v.length])), turn: s.turn, last: s.last && { by: s.last.by, cards: s.last.cards, n: s.last.n, chop: s.last.chop }, deadline: s.deadline, total: TURN_MS, passed: s.passed, order: s.order };
   },
   reset(t) { t.s = { prevWinner: t.s.prevWinner }; },
   _test: { classify, beats },

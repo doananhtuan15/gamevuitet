@@ -1,9 +1,12 @@
 'use strict';
 /* Giao diện từng trò. Dùng App, act, setHTML, nm, money... từ app.js */
 const SUIT = ['♠', '♣', '♦', '♥'];
+const avatar = id => `<span class="avatar" style="--h:${[...id].reduce((a, c) => a + c.charCodeAt(0) * 37, 0) % 360}">${esc((P(id)?.name || '?')[0].toUpperCase())}</span>`;
 const playerLine = (id, extra, turn) => `<span class="chip ${turn ? 'turn' : ''}">${nm(id)} ${extra}</span>`;
 const btn = (a, label, args, cls = '', off = false) => `<button class="${cls}" data-act="${a}" data-args='${JSON.stringify(args || {})}' ${off ? 'disabled' : ''}>${label}</button>`;
-const card = (face, suit, attrs = '', cls = '') => `<button class="pc ${suit >= 2 ? 'red' : ''} ${cls}" ${attrs}>${face}<span>${SUIT[suit]}</span></button>`;
+const card = (face, suit, attrs = '', cls = '') => `<button class="pc ${suit >= 2 ? 'red' : ''} ${cls}" ${attrs}><b>${face}<span>${SUIT[suit]}</span></b><i>${{ J: '💂', Q: '👸', K: '🤴' }[face] || SUIT[suit]}</i></button>`;
+function skeleton(mark, html) { if (!document.getElementById(mark)) { App.html = {}; $('#play').innerHTML = `<div id="${mark}">${html}</div>`; return true; } return false; }
+function turnBuzz(key, mine) { if (mine && App.local.turnKey !== key) { App.local.turnKey = key; FX.sfx('turn'); } if (!mine) App.local.turnKey = null; }
 const select = (key, cur, opts) => `<select data-cfg="${key}">${opts.map(([v, l]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 const check = (key, cur, label) => `<label><input type="checkbox" data-cfg="${key}" ${cur ? 'checked' : ''}> ${label}</label>`;
 const FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
@@ -20,16 +23,12 @@ function ticketHTML(id, called) {
   for (let b = 0; b < 3; b++) h += '<div class="tg">' + rows.slice(b * 3, b * 3 + 3).flat().map(n => n ? `<b class="${called.has(n) ? 'hit' : ''}"><span>${n}</span></b>` : '<i></i>').join('') + '</div>';
   return h + '</div>';
 }
-let lastCalled = 0;
-function speak(v) {
-  const n = v.called.at(-1);
-  if (v.called.length === lastCalled) return;
-  const fresh = v.called.length === lastCalled + 1;
-  lastCalled = v.called.length;
-  if (fresh && store.get('voice') !== 'off' && window.speechSynthesis) {
-    const u = new SpeechSynthesisUtterance('Số ' + n); u.lang = 'vi-VN';
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-  }
+function announce(v) {
+  const n = v.called.length;
+  if (App.local.called === n) return;
+  const fresh = App.local.called != null && n === App.local.called + 1;
+  App.local.called = n;
+  if (fresh && store.get('voice') !== 'off') FX.say(String(v.called.at(-1)));
 }
 const loto = {
   icon: '🎱', name: 'Lô tô', ownSeat: true,
@@ -41,89 +40,206 @@ const loto = {
   },
   render(t) {
     const v = t.v, me = App.st.me, called = new Set(v.called), mine = v.picks[me] || [], playing = t.phase === 'playing';
-    speak(v);
-    let h = '';
-    if (playing || v.called.length) {
-      const caller = t.config.mode === 'delegate' && t.config.caller ? t.config.caller : App.st.room.host;
-      h += `<div class="card"><div class="current">${v.called.at(-1) ?? '…'}</div>
-      <p class="row center">Vừa gọi: ${v.called.slice(-6, -1).reverse().join(' · ') || '—'} <b>(${v.called.length}/90)</b></p>
-      <div class="row center">${playing && t.config.mode !== 'auto' && (me === caller || isHost()) ? btn('call', '📣 Gọi số', {}, 'primary') : ''}
-      <button data-ui="voice">${store.get('voice') === 'off' ? '🔇 Bật đọc số' : '🔊 Tắt đọc số'}</button><span>Hũ: 🍂 ${money(v.pot)}</span></div>
-      <div class="board">${Array.from({ length: 90 }, (_, i) => `<span class="${called.has(i + 1) ? 'hit' : ''}">${i + 1}</span>`).join('')}</div></div>`;
-    }
-    if (mine.length) h += `<div class="tickets">${mine.map(id => ticketHTML(id, called)).join('')}</div>`;
+    skeleton('lt', '<div class="loto"><div id="lt-top"></div><div id="lt-board"></div><div id="lt-mine"></div><div id="lt-pick"></div></div>');
+    const fresh = App.local.called != null && v.called.length > App.local.called;
+    announce(v);
+    const live = playing || v.called.length > 0;
+    const caller = t.config.mode === 'delegate' && t.config.caller ? t.config.caller : App.st.room.host;
+    setHTML('#lt-top', live ? `<div class="card lt-bar"><div class="current ${fresh ? 'pop' : ''}" data-n="${v.called.length}">${v.called.at(-1) ?? '…'}</div>
+      <div class="lt-info"><div class="recent">${v.called.slice(-6, -1).reverse().map(n => `<i>${n}</i>`).join('')}</div>
+      <small>Đã gọi ${v.called.length}/90 · Hũ 🍂 ${money(v.pot)}</small>
+      <div class="row">${playing && t.config.mode !== 'auto' && (me === caller || isHost()) ? btn('call', '📣 Gọi số', {}, 'primary') : ''}
+      <button data-ui="voice">${store.get('voice') === 'off' ? '🔇 Đọc số: tắt' : '🔊 Đọc số: bật'}</button><button data-ui="repeat">↻ Đọc lại</button></div></div></div>` : '');
+    setHTML('#lt-board', live ? `<details class="card" ${App.local.board ?? innerWidth > 700 ? 'open' : ''}><summary data-ui="board">Bảng 90 số</summary><div class="board">${Array.from({ length: 90 }, (_, i) => `<span class="${called.has(i + 1) ? 'hit' : ''}">${i + 1}</span>`).join('')}</div></details>` : '');
+    setHTML('#lt-mine', mine.length ? `<div class="tickets n${mine.length}">${mine.map(id => ticketHTML(id, called)).join('')}</div>` : '');
+    let pick = '';
     if (!playing) {
       const owner = {};
       for (const [p, ids] of Object.entries(v.picks)) ids.forEach(id => { owner[id] = p; });
-      h += `<div class="card"><h3>Chọn vé (tối đa 2 vé, cùng màu hay khác màu đều được)</h3><p class="muted">Vé A và B cùng màu gộp lại đủ 90 số. Bấm lần nữa để trả vé.</p><div class="pairs">${Array.from({ length: 40 }, (_, i) =>
+      pick = `<div class="card"><h3>Chọn vé (tối đa 2 vé, cùng màu hay khác màu đều được)</h3><p class="muted">Vé A và B cùng màu gộp lại đủ 90 số. Bấm lần nữa để trả vé.</p><div class="pairs">${Array.from({ length: 40 }, (_, i) =>
         `<div class="pair" style="--c:${pairColor(i)}">${[2 * i, 2 * i + 1].map(id => btn('pick', owner[id] ? (owner[id] === me ? '✓ ' + ticketName(id) : nm(owner[id])) : ticketName(id), { id }, owner[id] === me ? 'mine' : '', owner[id] && owner[id] !== me)).join('')}</div>`).join('')}</div></div>`;
     }
-    setHTML('#play', h);
+    setHTML('#lt-pick', pick);
   },
-  ui(name) { if (name === 'voice') { store.set('voice', store.get('voice') === 'off' ? 'on' : 'off'); App.html = {}; render(); } },
+  ui(name) {
+    if (name === 'voice') { store.set('voice', store.get('voice') === 'off' ? 'on' : 'off'); render(); }
+    if (name === 'repeat') {
+      const n = App.st.table.v.called.at(-1);
+      setTimeout(() => { if (n && !FX.say(String(n))) toast(store.get('sound') === 'off' ? 'Đang tắt âm thanh (nút 🔇 trên cùng)' : 'Đang tải giọng đọc, bấm lại nhé'); }, 150);
+    }
+    if (name === 'board') App.local.board = !(App.local.board ?? innerWidth > 700);
+  },
 };
 
 /* ---------- CÁ NGỰA ---------- */
 const SEATS = ['Long', 'Lân', 'Quy', 'Phụng'];
-const HCOL = ['#c62828', '#2e7d32', '#e09b00', '#1565c0'];
-const PATH = (() => {   // 52 ô, ngược chiều kim đồng hồ, bắt đầu ở ô VÀO của Long
-  const p = [[0, 7], [0, 8]];
+const HCOL = ['#d6455d', '#2f7fc4', '#d99a00', '#2e8b57'];
+const U = 40;
+const PATH = (() => {   // 56 ô, ngược chiều kim đồng hồ, bắt đầu ở ô VÀO của Long
+  const p = [];
   const line = (x, y, dx, dy, n) => { for (let i = 0; i < n; i++) p.push([x + dx * i, y + dy * i]); };
-  line(1, 8, 1, 0, 5); line(6, 9, 0, 1, 6); p.push([7, 14]); line(8, 14, 0, -1, 6); line(9, 8, 1, 0, 6);
-  p.push([14, 7]); line(14, 6, -1, 0, 6); line(8, 5, 0, -1, 6); p.push([7, 0]); line(6, 0, 0, 1, 6); line(5, 6, -1, 0, 6);
+  line(0, 7, 0, 1, 2); line(1, 8, 1, 0, 6); line(6, 9, 0, 1, 6); line(7, 14, 1, 0, 2);
+  line(8, 13, 0, -1, 6); line(9, 8, 1, 0, 6); line(14, 7, 0, -1, 2); line(13, 6, -1, 0, 6);
+  line(8, 5, 0, -1, 6); line(7, 0, -1, 0, 2); line(6, 1, 0, 1, 6); line(5, 6, -1, 0, 6);
   return p;
 })();
 const HOME = [k => [k, 7], k => [7, 14 - k], k => [14 - k, 7], k => [7, k]];
 const YARD = [[0, 9], [9, 9], [9, 0], [0, 0]];
-function horseXY(s, i, h) {
-  if (h.z === 'track') return PATH[(s * 13 + 1 + h.p) % 52];
-  if (h.z === 'home') return HOME[s](h.k);
-  return [YARD[s][0] + 1.5 + (i % 2) * 2, YARD[s][1] + 1.5 + (i >> 1) * 2];
+function horseXY(s, i, h) {   // trả về toạ độ tâm (px trong SVG)
+  const [x, y] = h.z === 'track' ? PATH[(s * 14 + 1 + h.p) % 56] : h.z === 'home' ? HOME[s](h.k) : [YARD[s][0] + 1.5 + (i % 2) * 2, YARD[s][1] + 1.6 + (i >> 1) * 2];
+  return [x * U + U / 2, y * U + U / 2];
 }
-function boardSVG(v, t) {
-  const U = 40, mySeat = t.seats.indexOf(App.st.me);
-  const rect = (x, y, fill, extra = '') => `<rect x="${x * U + 1}" y="${y * U + 1}" width="${U - 2}" height="${U - 2}" rx="6" fill="${fill}" stroke="#a5825a" ${extra}/>`;
-  const text = (x, y, s, size = 13, fill = '#3a1c16') => `<text x="${x * U + U / 2}" y="${y * U + U / 2}" text-anchor="middle" dominant-baseline="central" font-size="${size}" font-weight="800" fill="${fill}">${s}</text>`;
-  let s = `<svg class="horseboard" viewBox="0 0 600 600"><rect width="600" height="600" rx="16" fill="#f6e7c4"/>`;
+function boardSVG(t) {
+  const rect = (x, y, fill, extra = '') => `<rect x="${x * U + 1.5}" y="${y * U + 1.5}" width="${U - 3}" height="${U - 3}" rx="8" fill="${fill}" stroke="#b08a55" ${extra}/>`;
+  const text = (x, y, s, size = 13, fill = '#3a1c16', extra = '') => `<text x="${x * U + U / 2}" y="${y * U + U / 2}" text-anchor="middle" dominant-baseline="central" font-size="${size}" font-weight="800" fill="${fill}" ${extra}>${s}</text>`;
+  let s = `<svg class="horseboard" viewBox="-6 -6 612 612"><defs><radialGradient id="wood"><stop offset="0" stop-color="#fff3d2"/><stop offset="1" stop-color="#e7c583"/></radialGradient></defs>
+    <rect x="-6" y="-6" width="612" height="612" rx="22" fill="#7a3b12"/><rect width="600" height="600" rx="16" fill="url(#wood)"/>`;
   YARD.forEach(([x, y], k) => {
-    s += `<rect x="${x * U + 4}" y="${y * U + 4}" width="232" height="232" rx="24" fill="${HCOL[k]}" opacity="${t.seats[k] ? .25 : .1}"/>`;
-    s += text(x + 2.5, y + .5, SEATS[k] + (t.seats[k] ? ' · ' + esc((P(t.seats[k])?.name || '').slice(0, 10)) : ''), 18, HCOL[k]);
+    s += `<rect x="${x * U + 5}" y="${y * U + 5}" width="230" height="230" rx="28" fill="${HCOL[k]}" opacity="${t.seats[k] ? .3 : .12}" stroke="${HCOL[k]}" stroke-width="4"/>
+      <image href="img/p${k}.png" x="${(x + 1.5) * U}" y="${(y + 1.6) * U}" width="120" height="120" opacity=".14"/>`;
+    s += text(x + 2.5, y + .4, SEATS[k] + (t.seats[k] ? ' · ' + esc((P(t.seats[k])?.name || '').slice(0, 10)) : ''), 19, HCOL[k]);
   });
   PATH.forEach(([x, y], i) => {
-    const seat = Math.floor(i / 13), off = i % 13;
-    if (off === 1) s += rect(x, y, HCOL[seat], 'style="stroke:#fff;stroke-width:4"') + text(x, y, '★', 18, '#fff');
-    else s += rect(x, y, off === 0 ? '#ffe9a8' : '#fffdf6') + (off === 0 ? text(x, y, 'VÀO', 12, HCOL[seat]) : '');
+    const seat = Math.floor(i / 14), off = i % 14;
+    if (off === 1) s += rect(x, y, HCOL[seat], 'style="stroke:#fff;stroke-width:4"') + text(x, y, '★', 20, '#fff');
+    else s += rect(x, y, off === 0 ? '#ffe28a' : '#fffaf0') + (off === 0 ? text(x, y, 'VÀO', 12, HCOL[seat]) : '');
   });
-  for (let k = 0; k < 4; k++) for (let n = 1; n <= 6; n++) { const [x, y] = HOME[k](n); s += rect(x, y, HCOL[k], 'fill-opacity=".35"') + text(x, y, n, 17, HCOL[k]); }
-  s += text(7, 7, '🧧', 34);
-  (v.horses || []).forEach((hs, k) => hs?.forEach((h, i) => {
-    const [x, y] = horseXY(k, i, h);
-    const n = v.turn === mySeat && k === mySeat && t.phase === 'playing' ? v.moves?.findIndex(m => m.i === i || (m.kind === 'exit' && h.z === 'yard')) ?? -1 : -1;
-    s += `<g ${n >= 0 ? `class="pick" data-act="move" data-args='{"n":${n}}'` : ''}><circle cx="${x * U + 20}" cy="${y * U + 20}" r="16" fill="${HCOL[k]}" stroke="${n >= 0 ? '#111' : '#fff'}" stroke-width="3"/>${text(x, y, '♞', 20, '#fff')}</g>`;
+  for (let k = 0; k < 4; k++) for (let n = 1; n <= 6; n++) { const [x, y] = HOME[k](n); s += rect(x, y, HCOL[k]) + text(x, y, n, 19, '#fff'); }
+  s += `<circle cx="300" cy="300" r="19" fill="#a3222a" stroke="#f7cf73" stroke-width="3"/>` + text(7, 7, '福', 22, '#f7cf73');
+  s += '<g id="pieces">';
+  for (let k = 0; k < 4; k++) if (t.seats[k]) for (let i = 0; i < 4; i++)
+    s += `<g id="pc-${k}-${i}" transform="translate(${horseXY(k, i, { z: 'yard' }).join(' ')})" class="piece"><ellipse cy="13" rx="17" ry="7" fill="${HCOL[k]}" stroke="#fff" stroke-width="2"/><image href="img/p${k}.png" x="-25" y="-33" width="50" height="50"/><text y="17" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">${i + 1}</text></g>`;
+  return s + '</g></svg>';
+}
+const CUBE = () => `<div class="cube">${[1, 2, 3, 4, 5, 6].map(f => `<div class="face f${f}">${Array.from({ length: f }, () => '<i></i>').join('')}</div>`).join('')}</div>`;
+const ROT = { 1: [0, 0], 2: [-90, 0], 3: [0, -90], 4: [0, 90], 5: [90, 0], 6: [0, 180] };
+function setDice(d, spin) {
+  if (!d) return;
+  App.local.spins = (App.local.spins || 0) + (spin ? 1 : 0);
+  document.querySelectorAll('#cn-dice .cube').forEach((c, i) => {
+    const [x, y] = ROT[d[i]];
+    c.style.transition = spin ? 'transform 1s cubic-bezier(.2,.8,.3,1.1)' : 'none';
+    c.style.transform = `rotateX(${x + App.local.spins * 720 * (i ? -1 : 1)}deg) rotateY(${y + App.local.spins * 360}deg)`;
+  });
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const place = (key, [x, y], extra = '') => { const g = document.getElementById('pc-' + key); if (g) g.setAttribute('transform', `translate(${x} ${y}) ${extra}`); };
+function tween(key, a, b, ms, lift, spin) {
+  return new Promise(done => {
+    if (document.hidden) { place(key, b); return done(); }
+    const g = document.getElementById('pc-' + key);
+    g?.parentNode.append(g);
+    const t0 = performance.now();
+    const step = now => {
+      const k = Math.min(1, (now - t0) / ms), arc = Math.sin(Math.PI * k);
+      place(key, [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k - arc * lift], `scale(${1 + arc * .25}) rotate(${spin ? k * 720 : 0})`);
+      if (k < 1) requestAnimationFrame(step); else done();
+    };
+    requestAnimationFrame(step);
+  });
+}
+function boom([x, y], char) {
+  const svg = document.querySelector('.horseboard');
+  if (!svg) return;
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  el.setAttribute('x', x); el.setAttribute('y', y); el.setAttribute('class', 'boom'); el.textContent = char;
+  svg.append(el);
+  setTimeout(() => el.remove(), 900);
+}
+function banner(html) {
+  const b = document.getElementById('cn-banner');
+  if (!b) return;
+  b.innerHTML = html; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+}
+async function animate(e, t) {
+  if (!document.getElementById('cn')) return;
+  if (e.k === 'roll') {
+    FX.sfx('dice'); setDice(e.d, true); await wait(1100);
+    banner(`${SEATS[e.seat]} tung ${e.d[0]} + ${e.d[1]} = <b>${e.d[0] + e.d[1]}</b>`);
+    return;
+  }
+  if (e.k === 'rank') {
+    FX.sfx('win'); FX.confetti();
+    banner(`<img src="img/p${e.seat}.png" alt=""> ${['🥇', '🥈', '🥉', '🏅'][e.place - 1]} ${SEATS[e.seat]} – ${nm(t.seats[e.seat])} về ${['nhất', 'nhì', 'ba', 'tư'][e.place - 1]}!`);
+    return wait(1500);
+  }
+  const key = `${e.seat}-${e.i}`;
+  if (e.k === 'kick') {
+    const a = horseXY(e.seat, e.i, e.from), b = horseXY(e.seat, e.i, { z: 'yard' });
+    FX.sfx('kick'); boom(a, '💥'); banner(`💥 Ngựa ${SEATS[e.seat]} bị đá về chuồng!`);
+    return tween(key, a, b, 900, 140, true);
+  }
+  const { from, to } = e;
+  if (from.z === 'yard') {
+    const b = horseXY(e.seat, e.i, to);
+    FX.sfx('exit'); boom(b, '✨'); banner(`${SEATS[e.seat]} ra quân!`);
+    await tween(key, horseXY(e.seat, e.i, from), b, 650, 110);
+    boom(b, '🎆');
+    return;
+  }
+  const steps = [];   // đi từng ô một
+  if (from.z === 'track') {
+    const end = to.z === 'track' ? to.p : 55;
+    for (let p = from.p + 1; p <= end; p++) steps.push({ z: 'track', p });
+    if (to.z === 'home') for (let k = 1; k <= to.k; k++) steps.push({ z: 'home', k });
+  } else steps.push(to);
+  let cur = horseXY(e.seat, e.i, from);
+  for (const h of steps) {
+    const next = horseXY(e.seat, e.i, h);
+    await tween(key, cur, next, 190, 22);
+    FX.sfx('hop'); cur = next;
+  }
+}
+function cnUI() {   // nút bấm và trạng thái, cập nhật sau khi diễn hoạt xong
+  const t = App.st?.table;
+  if (!t || t.id !== 'cangua' || !document.getElementById('cn')) return;
+  const v = t.v, playing = t.phase === 'playing', mySeat = t.seats.indexOf(App.st.me);
+  if (!v.horses) return;
+  const mine = v.turn === mySeat && playing;
+  setDice(v.dice, false);
+  v.horses.forEach((hs, k) => hs?.forEach((h, i) => {
+    place(`${k}-${i}`, horseXY(k, i, h));
+    const g = document.getElementById(`pc-${k}-${i}`);
+    if (!g) return;
+    const n = mine && k === mySeat ? v.moves?.findIndex(m => m.i === i || (m.kind === 'exit' && h.z === 'yard')) ?? -1 : -1;
+    g.classList.toggle('pick', n >= 0);
+    if (n >= 0) { g.dataset.act = 'move'; g.dataset.args = JSON.stringify({ n }); } else { delete g.dataset.act; delete g.dataset.args; }
   }));
-  return s + '</svg>';
+  setHTML('#cn-head', playing ? `<div class="turnbar" style="--c:${HCOL[v.turn]}"><img src="img/p${v.turn}.png" alt=""><b>Lượt ${SEATS[v.turn]} – ${nm(t.seats[v.turn])}</b>${v.deadline ? `<span class="ring" data-deadline="${v.deadline}" data-total="10000"><span></span></span>` : ''}</div>`
+    : `<div class="podium">${v.rank.map((s, i) => `<div class="step s${i + 1}"><img src="img/p${s}.png" alt=""><small>${nm(t.seats[s])}</small><b>${['🥇', '🥈', '🥉', 'Tư'][i]}</b></div>`).join('')}</div>`);
+  let h = '';
+  if (mine && !v.moves) h += btn('roll', '🎲 Tung xúc xắc', {}, 'primary big');
+  if (mine && v.moves) h += v.moves.map((m, n) => {
+    const hs = v.horses[v.turn][m.i];
+    const label = m.kind === 'exit' ? 'Xuất chuồng' : m.kind === 'move' ? `Ngựa ${m.i + 1} đi ${v.dice[0] + v.dice[1]} ô` : m.kind === 'enter' ? `Ngựa ${m.i + 1} vào chuồng ô ${m.k}` : `Ngựa ${m.i + 1}: ô ${hs.k} → ${m.k}${m.kind === 'raise' ? ' (đôi)' : ''}`;
+    return btn('move', label, { n }, 'primary');
+  }).join('');
+  if (playing && mySeat >= 0 && !v.out.includes(mySeat) && !v.rank.includes(mySeat)) h += '<button data-ui="surrender">Xin thua</button>';
+  setHTML('#cn-actions', h);
+  turnBuzz('cn' + v.turn + v.seq, mine && !v.moves);
 }
 const cangua = {
   icon: '🐎', name: 'Cá ngựa', seatNames: SEATS,
   config: t => t.phase === 'playing' ? '' : [['payExit', 'Ăn lá khi xuất chuồng'], ['payEnter', 'Khi vào chuồng'], ['paySix', 'Khi lên ô 6'], ['payKick', 'Khi đá ngựa'], ['footDouble', 'Chân chuồng ×2']].map(([k, l]) => check(k, t.config[k], l)).join(' '),
   render(t) {
-    const v = t.v;
-    if (!v.horses) return setHTML('#play', `<div class="card">${boardSVG({}, t)}<p class="muted">Ngồi vào ghế, bấm Sẵn sàng. Cần 2–4 người.</p></div>`);
-    const mine = t.seats[v.turn] === App.st.me, mySeat = t.seats.indexOf(App.st.me), playing = t.phase === 'playing';
-    let h = '<div class="card">';
-    if (playing) h += `<h3 style="color:${HCOL[v.turn]}">Lượt ${SEATS[v.turn]} – ${nm(t.seats[v.turn])}${v.deadline ? ` · tự tung sau <span data-deadline="${v.deadline}"></span>s` : ''}</h3>`;
-    if (v.dice) h += `<div class="dice ${App.local.roll !== v.rollId ? 'shake' : ''}">${FACES[v.dice[0] - 1]} ${FACES[v.dice[1] - 1]} <small style="font-size:22px">= ${v.dice[0] + v.dice[1]}</small></div>`;
-    App.local.roll = v.rollId;
-    h += '<div class="row center">';
-    if (playing && mine && !v.moves) h += btn('roll', '🎲 Tung xúc xắc', {}, 'primary');
-    if (playing && mine && v.moves) h += v.moves.map((m, n) => {
-      const hs = v.horses[v.turn][m.i];
-      const label = m.kind === 'exit' ? 'Xuất chuồng' : m.kind === 'move' ? `Ngựa ${m.i + 1} đi ${v.dice[0] + v.dice[1]} ô` : m.kind === 'enter' ? `Ngựa ${m.i + 1} vào chuồng ô ${m.k}` : `Ngựa ${m.i + 1}: ô ${hs.k} → ${m.k}${m.kind === 'raise' ? ' (đôi)' : ''}`;
-      return btn('move', label, { n }, 'primary');
-    }).join('');
-    if (playing && mySeat >= 0 && !v.out.includes(mySeat) && !v.rank.includes(mySeat)) h += '<button data-ui="surrender">Xin thua</button>';
-    h += `</div>${boardSVG(v, t)}</div>`;
-    setHTML('#play', h);
+    const v = t.v, sig = t.seats.join() + (v.horses ? 'g' : 'w');
+    if (App.local.sig !== sig) { $('#play').innerHTML = ''; App.local = { sig }; }
+    const first = skeleton('cn', `<div class="card"><div id="cn-head"></div><div class="boardwrap">${boardSVG(t)}<div id="cn-banner"></div></div>
+      <div id="cn-dice" ${v.horses ? '' : 'hidden'}>${CUBE()}${CUBE()}</div><div id="cn-actions" class="row center"></div></div>`);
+    if (!v.horses) { setHTML('#cn-head', '<p class="muted">Chọn linh vật (ghế) rồi bấm Sẵn sàng. Cần 2–4 người.</p><div class="mascots">' + SEATS.map((n, i) => `<figure style="--c:${HCOL[i]}"><img src="img/p${i}.png" alt=""><figcaption>${n}</figcaption></figure>`).join('') + '</div>'); return; }
+    const last = v.ev.at(-1)?.n || 0;
+    App.local.latest = v;
+    if (first) { App.local.seen = last; App.local.queue = Promise.resolve(); App.local.pending = 0; cnUI(); setDice(v.dice, false); return; }
+    const fresh = v.ev.filter(e => e.n > App.local.seen);
+    App.local.seen = last;
+    if (!fresh.length) { if (!App.local.pending) cnUI(); return App.local.queue; }
+    const local = App.local;
+    setHTML('#cn-actions', '');
+    local.pending++;
+    local.queue = local.queue.then(async () => {
+      if (App.local === local && local.pending < 4) for (const e of fresh) await animate(e, t);
+    }).catch(console.error).then(() => { local.pending--; if (App.local === local && !local.pending) cnUI(); });
+    return local.queue;
   },
   ui(name) { if (name === 'surrender' && confirm('Bạn chắc chắn xin thua?')) act('surrender'); },
 };
@@ -132,20 +248,46 @@ const cangua = {
 const TL = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2'];
 const tlCard = (c, attrs, cls) => card(TL[c >> 2], c & 3, attrs, cls);
 const tienlen = {
-  icon: '🃏', name: 'Tiến lên miền Nam',
+  icon: '🃏', name: 'Tiến lên miền Nam', noSkip: true,
   render(t) {
-    const v = t.v;
-    if (!v.counts) return setHTML('#play', '<div class="card muted">2–4 người, mỗi người 13 lá. Ván đầu người giữ lá nhỏ nhất đi trước.</div>');
+    const v = t.v, me = App.st.me, playing = t.phase === 'playing';
+    skeleton('tl', `<div class="felt four"><div class="dir">↺ Ngược chiều kim đồng hồ</div><div id="tl-bottom" class="pos bottom"></div><div id="tl-right" class="pos right"></div><div id="tl-top" class="pos top"></div><div id="tl-left" class="pos left"></div><div id="tl-center"></div></div><div id="tl-hand"></div>`);
+    // mình ngồi phía dưới, người đi kế tiếp ở bên phải
+    const order = t.seats.slice(), at = Math.max(0, order.indexOf(me)), n = order.length;
+    const slots = n <= 2 ? ['bottom', 'top'] : n === 3 ? ['bottom', 'right', 'left'] : ['bottom', 'right', 'top', 'left'];
+    const where = {};
+    order.forEach((id, i) => { where[id] = slots[(i - at + n) % n] || 'top'; });
+    for (const slot of ['bottom', 'right', 'top', 'left']) {
+      const id = order.find(p => where[p] === slot);
+      let h = '';
+      if (id) {
+        const turn = playing && v.turn === id, count = v.counts?.[id];
+        const rank = v.order?.indexOf(id);
+        h = `<div class="who ${turn ? 'turn' : ''}">${turn ? `<span class="ring" data-deadline="${v.deadline}" data-total="${v.total}" ${id === me ? 'data-mine="1"' : ''}><span></span></span>` : avatar(id)}<b>${nm(id)}</b>
+          ${count != null ? `<small>${rank >= 0 ? ['🥇 Nhất', '🥈 Nhì', '🥉 Ba'][rank] || 'Tư' : '🂠 ' + count + ' lá'}</small>` : '<small>đang chờ</small>'}
+          ${playing && v.passed?.includes(id) ? '<em>Bỏ lượt</em>' : ''}</div>
+          ${id !== me && count ? `<div class="backs">${'<i class="pc back"></i>'.repeat(count)}</div>` : ''}`;
+      }
+      setHTML('#tl-' + slot, h);
+    }
+    if (!v.counts) { setHTML('#tl-center', '<p>2–4 người, mỗi người 13 lá<br><small>Mỗi lượt 20 giây</small></p>'); setHTML('#tl-hand', ''); return; }
+    const key = v.last ? v.last.n : 0;
+    if (App.local.lastPlay !== key) {
+      const fly = App.local.lastPlay != null && key;
+      App.local.lastPlay = key;
+      setHTML('#tl-center', v.last ? `<small>${nm(v.last.by)} đánh</small><div class="hand table-cards ${fly ? 'fly from-' + where[v.last.by] : ''}">${v.last.cards.map(c => tlCard(c)).join('')}</div>` : '<p>Vòng mới</p>');
+      if (fly) { FX.sfx(v.last.chop ? 'kick' : 'card'); if (v.last.chop) FX.confetti(['💥', '✂️']); }
+    }
     for (const c of App.sel) if (!v.hand?.includes(c)) App.sel.delete(c);
-    const playing = t.phase === 'playing', mine = playing && v.turn === App.st.me;
-    let h = `<div class="card"><div class="people">${Object.entries(v.counts).map(([id, n]) => playerLine(id, `🂠 ${n}${v.passed.includes(id) ? ' · bỏ' : ''}`, playing && v.turn === id)).join('')}</div>
-      <p style="text-align:center">${v.last ? nm(v.last.by) + ' đánh' : 'Vòng mới'}</p><div class="hand">${v.last ? v.last.cards.map(c => tlCard(c)).join('') : ''}</div></div>`;
-    if (v.hand) h += `<div class="card"><div class="hand">${v.hand.map(c => tlCard(c, `data-ui="sel" data-c="${c}"`, App.sel.has(c) ? 'sel' : '')).join('')}</div>
-      <div class="row center" style="margin-top:12px"><button class="primary" data-ui="play" ${mine && App.sel.size ? '' : 'disabled'}>Đánh</button>${btn('pass', 'Bỏ lượt', {}, '', !mine || !v.last)}<button data-ui="clear">Bỏ chọn</button></div></div>`;
-    setHTML('#play', h);
+    const mine = playing && v.turn === me;
+    turnBuzz('tl' + v.deadline, mine);
+    const deal = v.hand?.length === 13 && App.local.dealt !== v.hand.join();
+    if (deal) App.local.dealt = v.hand.join();
+    setHTML('#tl-hand', v.hand ? `<div class="card ${mine ? 'myturn' : ''}"><div class="hand fan ${deal ? 'deal' : ''}">${v.hand.map(c => tlCard(c, `data-ui="sel" data-c="${c}"`, App.sel.has(c) ? 'sel' : '')).join('')}</div>
+      <div class="row center" style="margin-top:12px"><button class="primary big" data-ui="play" ${mine && App.sel.size ? '' : 'disabled'}>Đánh bài</button>${btn('pass', 'Bỏ lượt', {}, 'big', !mine || !v.last)}<button data-ui="clear">Bỏ chọn</button></div></div>` : '');
   },
   ui(name, d) {
-    if (name === 'sel') { const c = Number(d.c); App.sel.has(c) ? App.sel.delete(c) : App.sel.add(c); }
+    if (name === 'sel') { const c = Number(d.c); App.sel.has(c) ? App.sel.delete(c) : App.sel.add(c); FX.sfx('card'); }
     if (name === 'clear') App.sel.clear();
     if (name === 'play') return act('play', { cards: [...App.sel] });
     render();
@@ -159,9 +301,15 @@ const xidach = {
   config: t => t.phase === 'playing' ? '' : ` <label>Nhà cái ${select('dealer', t.config.dealer, [['', 'Người vào bàn đầu'], ...t.seats.map(id => [id, nm(id)])])}</label>`,
   render(t) {
     const v = t.v, me = App.st.me;
+    if (!v.hands) App.local.counts = {};
     if (!v.hands) return setHTML('#play', '<div class="card muted">2–10 người, một người làm cái. Con cần từ 16 điểm, cái từ 15 điểm mới được dằn.</div>');
     const ids = Object.keys(v.hands).sort((a, b) => (b === me) - (a === me));
-    let h = '<div class="card">' + ids.map(id => `<div class="seat">${playerLine(id, (id === v.dealer ? '· 🎩 Cái' : '') + (id === me ? ` · ${v.myText}` : ''), v.turn === id)}<div class="hand">${v.hands[id].map(c => c < 0 ? '<span class="pc back"></span>' : card(XD[c >> 2], c & 3)).join('')}</div></div>`).join('');
+    const before = App.local.counts || {};
+    let h = '<div class="felt xd">' + ids.map(id => `<div class="seat ${v.turn === id ? 'turn' : ''} ${id === v.dealer ? 'dealer' : ''}">${avatar(id)} <b>${nm(id)}</b> ${id === v.dealer ? '<em>🎩 Cái</em>' : ''} ${id === me ? `<em>${v.myText}</em>` : ''}<div class="hand">${v.hands[id].map((c, i) => c < 0 ? `<span class="pc back ${i >= (before[id] || 0) ? 'dealt' : ''}"></span>` : card(XD[c >> 2], c & 3, '', i >= (before[id] || 0) ? 'dealt' : '')).join('')}</div></div>`).join('');
+    const counts = Object.fromEntries(ids.map(id => [id, v.hands[id].length]));
+    if (ids.some(id => counts[id] > (before[id] || 0))) FX.sfx('card');
+    App.local.counts = counts;
+    turnBuzz('xd' + v.turn, v.turn === me);
     if (v.turn === me) h += `<div class="row center" style="margin-top:12px">${btn('hit', 'Rút bài', {}, 'primary')}${btn('stay', 'Dằn (đủ rồi)')}</div>`;
     setHTML('#play', h + '</div>');
   },
@@ -175,16 +323,23 @@ const baucua = {
   render(t) {
     const v = t.v, me = App.st.me, chip = App.local.chip || 1000;
     const mine = v.bets[me] || [];
-    let h = `<div class="card"><div class="die3 ${App.local.roll !== undefined && App.local.roll !== v.rollId ? 'shake' : ''}">${(v.dice || [1, 4, 5]).map(d => `<div>${BC[d][1]}</div>`).join('')}</div>`;
-    App.local.roll = v.rollId;
-    h += `<p class="row center">Chọn mức: ${[1000, 5000, 10000, 20000].map(c => `<button class="${chip === c ? 'primary' : ''}" data-ui="chip" data-v="${c}">${money(c)}</button>`).join('')}</p>
+    skeleton('bc', '<div class="card felt-bc"><div id="bc-dice"></div><div id="bc-rest"></div></div>');
+    if (App.local.roll !== v.rollId) {
+      const shaking = App.local.roll !== undefined;
+      App.local.roll = v.rollId;
+      $('#bc-dice').innerHTML = `<div class="plate ${shaking ? 'open' : ''}"><div class="die3">${(v.dice || [1, 4, 5]).map(d => `<div>${BC[d][1]}</div>`).join('')}</div><div class="bowl">🧧</div></div>`;
+      const local = App.local;
+      if (shaking) { FX.sfx('dice'); local.busy = wait(2100).then(() => { local.busy = null; if (App.local === local) render(); }); }
+    }
+    const win = v.rollId && !App.local.busy && !Object.keys(v.bets).length ? v.dice : [];
+    setHTML('#bc-rest', `<p class="row center">${[1000, 5000, 10000, 20000].map(c => `<button class="chipbtn c${c} ${chip === c ? 'on' : ''}" data-ui="chip" data-v="${c}">${c / 1000}K</button>`).join('')}</p>
     <div class="bc">${BC.map(([n, icon], f) => {
       const total = Object.values(v.bets).reduce((s, b) => s + b[f], 0);
-      return `<button data-act="bet" data-args='{"face":${f},"amt":${chip}}'>${icon}<b>${n}</b><small>Bạn: ${money(mine[f] || 0)} · Cả bàn: ${money(total)}</small></button>`;
+      return `<button class="${win.includes(f) ? 'win' : ''}" data-act="bet" data-args='{"face":${f},"amt":${chip}}'>${icon}<b>${n}</b>${total ? `<span class="stack">${total / 1000}K</span>` : ''}<small>${mine[f] ? 'Bạn: ' + money(mine[f]) : '&nbsp;'}</small></button>`;
     }).join('')}</div>
-    <div class="row center" style="margin-top:10px">${btn('clear', 'Rút lại cược')}${isHost() ? btn('roll', '🎲 Lắc!', {}, 'primary') : '<span class="muted">Chủ phòng làm cái, bấm lắc</span>'}</div>
-    <div class="people">${Object.entries(v.bets).map(([id, b]) => playerLine(id, '🍂 ' + money(b.reduce((a, c) => a + c, 0)))).join('')}</div></div>`;
-    setHTML('#play', h);
+    <div class="row center" style="margin-top:10px">${btn('clear', 'Rút lại cược')}${isHost() ? btn('roll', '🎲 Lắc!', {}, 'primary big') : '<span class="muted">Chủ phòng làm cái, bấm lắc</span>'}</div>
+    <div class="people">${Object.entries(v.bets).map(([id, b]) => playerLine(id, '🍂 ' + money(b.reduce((a, c) => a + c, 0)))).join('')}</div>`);
+    return App.local.busy;
   },
   ui(name, d) { if (name === 'chip') { App.local.chip = Number(d.v); render(); } },
 };
@@ -200,7 +355,9 @@ const mau = {
     if (!v.counts) return setHTML('#play', '<div class="card muted">2–10 người, mỗi người 7 lá. Đánh cùng màu hoặc cùng số. Còn 1 lá nhớ hô "Một lá!".</div>');
     const playing = t.phase === 'playing', mine = playing && v.turn === me;
     let h = `<div class="card"><div class="people">${Object.entries(v.counts).map(([id, n]) => playerLine(id, `🂠 ${n}`, playing && v.turn === id)).join('')}</div>
-      <p style="text-align:center">Màu hiện tại: <b>${COLORS[v.color]}</b> · Chiều ${v.dir > 0 ? '→' : '←'}</p><div class="hand">${unoCard(v.top)}</div></div>`;
+      <div class="felt mid glow${v.color}"><div class="dir">Màu: ${COLORS[v.color]} · Chiều ${v.dir > 0 ? '→' : '←'}</div><div class="hand">${unoCard(v.top, '', App.local.top !== v.top.id ? 'land' : '')}</div></div></div>`;
+    if (App.local.top !== v.top.id) { if (App.local.top != null) FX.sfx('card'); App.local.top = v.top.id; }
+    turnBuzz('mau' + v.turn, mine);
     if (v.hand) {
       h += '<div class="card">';
       if (App.local.wild != null && mine) h += `<div class="row center">Chọn màu: ${COLORS.map((c, i) => `<button class="u${i}" style="color:#fff" data-ui="color" data-v="${i}">${c}</button>`).join('')}</div>`;
@@ -228,7 +385,7 @@ const oanquan = {
     if (!v.dan) return setHTML('#play', '<div class="card muted">2 người. Mỗi ô dân 5 quân, mỗi ô quan 1 quan (10 điểm).</div>');
     const side = t.seats.indexOf(me), flip = side === 1, playing = t.phase === 'playing', mine = playing && side === v.turn;
     const cell = (i, quan) => `<button class="${quan ? 'quan' : ''} ${mine && !quan && (side === 0 ? i < 6 : i > 6) ? 'mine' : ''} ${App.local.cell === i ? 'sel' : ''} ${v.path.includes(i) ? 'path' : ''}" data-ui="cell" data-i="${i}">
-      <b>${v.quan[i] ? '🟤' : ''}${v.dan[i]}</b><small>${'●'.repeat(Math.min(v.dan[i], 12))}</small></button>`;
+      <span class="stones">${v.quan[i] ? '<i class="q"></i>' : ''}${'<i></i>'.repeat(Math.min(v.dan[i], 15))}</span><b>${v.dan[i]}${v.quan[i] ? '+Q' : ''}</b></button>`;
     // người xem phía dưới luôn đi từ trái sang phải
     const bottom = flip ? [7, 8, 9, 10, 11] : [1, 2, 3, 4, 5], top = flip ? [5, 4, 3, 2, 1] : [11, 10, 9, 8, 7];
     let h = `<div class="card"><div class="people">${t.seats.map((id, i) => playerLine(id, `· ${v.score[i]} điểm`, playing && v.turn === i)).join('')}</div><p></p>
@@ -237,6 +394,12 @@ const oanquan = {
       ? `<div class="row center" style="margin-top:10px"><button class="primary" data-ui="dir" data-v="left">⬅ Rải sang trái</button><button class="primary" data-ui="dir" data-v="right">Rải sang phải ➡</button></div>`
       : '<p style="text-align:center">Chọn một ô vàng bên phía bạn</p>';
     setHTML('#play', h + '</div>');
+    turnBuzz('oq' + v.moveId, mine);
+    if (App.local.move != null && v.moveId !== App.local.move) v.path.forEach((c, k) => setTimeout(() => {
+      const el = document.querySelector(`.oaq [data-i="${c}"]`);
+      if (el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); FX.sfx('stone'); }
+    }, k * 170));
+    App.local.move = v.moveId;
   },
   ui(name, d) {
     const v = App.st.table.v, side = App.st.table.seats.indexOf(App.st.me);

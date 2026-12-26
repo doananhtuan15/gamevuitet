@@ -1,10 +1,10 @@
 'use strict';
 const { die, fail } = require('./common');
 const NAMES = ['Long', 'Lân', 'Quy', 'Phụng'];
-const gateOf = seat => seat * 13;          // ô VÀO
-const startOf = seat => seat * 13 + 1;     // ô XUẤT PHÁT
-// horse: { z:'yard' } | { z:'track', p:0..51 } (51 = ô VÀO) | { z:'home', k:1..6 }
-const cell = (seat, p) => (startOf(seat) + p) % 52;
+const LAP = 56, SIDE = 14, GATE = 55;     // 4 khu x (13 ô + 1 ô cửa chuồng)
+const startOf = seat => seat * SIDE + 1;  // ô XUẤT PHÁT
+// horse: { z:'yard' } | { z:'track', p:0..55 } (55 = ô VÀO) | { z:'home', k:1..6 }
+const cell = (seat, p) => (startOf(seat) + p) % LAP;
 const isExtra = d => d[0] === d[1] || (d[0] + d[1] === 7 && (d[0] === 1 || d[0] === 6));
 const ROLL_MS = 10000, AWAY_MS = 90000;
 
@@ -32,13 +32,13 @@ function moves(t, seat, d) {
       out.push({ i, kind: 'exit' });
     } else if (h.z === 'track') {
       const np = h.p + total;
-      for (let q = h.p + 1; q < Math.min(np, 52); q++) if (occupant(t, cell(seat, q))) return;
-      if (np <= 51) {
+      for (let q = h.p + 1; q < Math.min(np, LAP); q++) if (occupant(t, cell(seat, q))) return;
+      if (np <= GATE) {
         const o = occupant(t, cell(seat, np));
         if (o && o.seat === seat) return;
         out.push({ i, kind: 'move', np });
       } else {
-        const k = np - 51;
+        const k = np - GATE;
         if (k > 6 || homeHas(hs, 1, k)) return;
         out.push({ i, kind: 'enter', k });
       }
@@ -63,13 +63,17 @@ function checkEnd(t, ctx) {
   if (left.length > 1) return false;
   const order = [...t.s.rank, ...left, ...[...t.s.out].reverse()];
   const lines = order.map((s, i) => `Hạng ${i + 1}: ${ctx.name(t.seats[s])} (${NAMES[s]})`);
-  ctx.finish([t.seats[order[0]]], 'Về đích!', lines.join('\n'));
+  ctx.finish([t.seats[order[0]]], 'Về đích!', lines.join('\n'), null, order.map(s => ({ name: ctx.name(t.seats[s]), seat: s })));
   return true;
 }
+
+// sự kiện để giao diện diễn hoạt từng bước
+function emit(t, e) { t.s.ev.push({ n: ++t.s.seq, ...e }); if (t.s.ev.length > 16) t.s.ev.shift(); }
 
 function roll(t, ctx) {
   const s = t.s.turn, d = [die(), die()];
   t.s.dice = d; t.s.rollId++;
+  emit(t, { k: 'roll', seat: s, d });
   const list = moves(t, s, d);
   ctx.log(`${NAMES[s]} tung ${d[0]} + ${d[1]}${list.length ? '' : ' – không đi được'}`);
   if (!list.length) setTurn(t, nextSeat(t, s));
@@ -86,11 +90,15 @@ function apply(t, ctx, mv) {
   const kick = c => {
     const o = occupant(t, c);
     if (!o || o.seat === s) return;
-    const foot = t.config.footDouble && o.h.p >= 50;
+    const foot = t.config.footDouble && o.h.p >= GATE - 1;
     t.s.horses[o.seat][o.i] = { z: 'yard' };
+    emit(t, { k: 'kick', seat: o.seat, i: o.i, from: { ...o.h } });
     ctx.log(`${NAMES[s]} đá ngựa ${NAMES[o.seat]}!`);
     if (t.config.payKick) ctx.pay(t.seats[o.seat], me, stake * (foot ? 2 : 1));
   };
+  const from = { ...h };
+  const to = mv.kind === 'exit' ? { z: 'track', p: 0 } : mv.kind === 'move' ? { z: 'track', p: mv.np } : { z: 'home', k: mv.k };
+  emit(t, { k: 'move', seat: s, i: mv.i, from, to });
   if (mv.kind === 'exit') {
     kick(startOf(s));
     hs[mv.i] = { z: 'track', p: 0 };
@@ -103,7 +111,7 @@ function apply(t, ctx, mv) {
     if (mv.kind === 'enter' && t.config.payEnter) collect('vào chuồng');
     if (mv.k === 6 && t.config.paySix) collect('lên ô 6');
   }
-  if (done(hs)) { t.s.rank.push(s); ctx.log(`${NAMES[s]} đã về đích, hạng ${t.s.rank.length}`); }
+  if (done(hs)) { t.s.rank.push(s); emit(t, { k: 'rank', seat: s, place: t.s.rank.length }); ctx.log(`${NAMES[s]} đã về đích, hạng ${t.s.rank.length}`); }
   if (checkEnd(t, ctx)) return;
   if (isExtra(t.s.dice) && alive(t, s)) setTurn(t, s); else setTurn(t, nextSeat(t, s));
 }
@@ -126,7 +134,7 @@ module.exports = {
   min: 2, max: 4, namedSeats: true,
   config: { stake: 1000, payExit: true, payEnter: true, paySix: true, payKick: true, footDouble: true },
   start(t, ctx) {
-    t.s = { horses: t.seats.length ? [0, 1, 2, 3].map(s => t.seats[s] ? Array.from({ length: 4 }, () => ({ z: 'yard' })) : null) : [], rank: [], out: [], dice: null, rollId: 0 };
+    t.s = { horses: t.seats.length ? [0, 1, 2, 3].map(s => t.seats[s] ? Array.from({ length: 4 }, () => ({ z: 'yard' })) : null) : [], rank: [], out: [], dice: null, rollId: 0, ev: [], seq: 0 };
     setTurn(t, pickFirst(t, ctx));
   },
   act(t, pid, m, ctx) {
@@ -158,7 +166,7 @@ module.exports = {
   },
   view(t) {
     const s = t.s;
-    return s.horses ? { horses: s.horses, turn: s.turn, dice: s.dice, rollId: s.rollId, moves: s.moves, rank: s.rank, out: s.out, deadline: s.moves ? null : s.since + ROLL_MS } : {};
+    return s.horses ? { horses: s.horses, turn: s.turn, dice: s.dice, rollId: s.rollId, moves: s.moves, ev: s.ev, rank: s.rank, out: s.out, deadline: s.moves ? null : s.since + ROLL_MS } : {};
   },
   reset(t) { t.s = {}; },
   _test: { moves, isExtra },

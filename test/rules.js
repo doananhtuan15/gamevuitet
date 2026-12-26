@@ -21,11 +21,13 @@ for (const d of [[1, 6], [6, 1], [2, 2]]) assert.deepStrictEqual(kinds(board([Y(
 assert.ok(!cn.isExtra([6, 3]));
 assert.deepStrictEqual(kinds(board([T(0), Y(), Y(), Y()]), [1, 1]), ['move']);           // ngựa mình chặn xuất quân
 assert.deepStrictEqual(kinds(board([T(0), T(3), Y(), Y()]), [2, 3]), ['move']);          // không nhảy qua quân
-assert.deepStrictEqual(cn.moves(board([T(48), Y(), Y(), Y()]), 0, [4, 5])[0], { i: 0, kind: 'enter', k: 6 });
-assert.deepStrictEqual(kinds(board([T(48), Y(), Y(), Y()]), [5, 5]), ['exit']);           // quá ô 6
+assert.deepStrictEqual(cn.moves(board([T(52), Y(), Y(), Y()]), 0, [4, 5])[0], { i: 0, kind: 'enter', k: 6 });
+assert.deepStrictEqual(kinds(board([T(52), Y(), Y(), Y()]), [5, 5]), ['exit']);           // quá ô 6
 assert.deepStrictEqual(kinds(board([H(1), H(6), H(5), H(4)]), [1, 1]), ['step']);
 assert.deepStrictEqual(kinds(board([H(2), H(6), H(5), H(4)]), [4, 4]), ['raise']);
 assert.deepStrictEqual(kinds(board([H(3), H(6), H(5), H(4)]), [2, 2]), []);
+
+assert.deepStrictEqual(cn.moves(board([T(50), Y(), Y(), Y()]), 0, [2, 3])[0], { i: 0, kind: 'move', np: 55 });   // ô VÀO
 
 const c = (r, s) => r * 4 + s, two = [c(12, 0)], pair2 = [c(12, 0), c(12, 1)];
 const p3 = [c(0, 0), c(0, 1), c(1, 0), c(1, 1), c(2, 0), c(2, 1)], quad = [c(4, 0), c(4, 1), c(4, 2), c(4, 3)];
