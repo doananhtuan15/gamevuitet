@@ -288,3 +288,10 @@ html{background:#560b18}
 .oqboard .isq .st{width:18%}.oqboard.tall .isq .st{width:12%}
 .bigquan{max-width:66%;max-height:60%}.tall .bigquan{max-height:74%}
 .oqboard.tall{max-width:clamp(215px,calc((100vh - 250px) * .353),300px)}
+
+/* ===== Cá ngựa: bàn chạm khắc ===== */
+.horseboard{filter:drop-shadow(0 12px 14px #0008)}
+.piece .halo{display:none}.piece.pick{filter:drop-shadow(0 0 7px #ffb300)}.piece.pick .halo{display:inline;animation:pulsefade .6s infinite alternate}@keyframes pulsefade{to{opacity:.25}}
+.boom{font-size:64px}
+@media(max-width:600px){.g-cangua #play .card{padding:8px 2px}.g-cangua{margin:0 -6px}}
+.piece image{filter:drop-shadow(0 4px 3px #000a) saturate(1.3)}

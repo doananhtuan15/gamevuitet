@@ -85,30 +85,40 @@ const PATH = (() => {   // 56 ô, ngược chiều kim đồng hồ, bắt đầ
 })();
 const HOME = [k => [k, 7], k => [7, 14 - k], k => [14 - k, 7], k => [7, k]];
 const YARD = [[0, 9], [9, 9], [9, 0], [0, 0]];
+// đổi ô (lưới 15 x 15) sang điểm ảnh trên ảnh bàn cờ; các ô chéo gần tâm có toạ độ riêng
+const ARM = [156, 206, 256, 305, 355];            // 5 ô ngoài của cánh trái
+const ARM2 = [620, 670, 720, 769, 819, 867];      // cánh phải
+const COL = [173, 219, 266, 312, 359];            // 5 ô ngoài của cánh trên
+const COL2 = [620, 667, 716, 764, 815, 866];      // cánh dưới
+function boardPx(x, y) {
+  const corner = v => v === 6 ? 434 : 590;
+  if ((x === 6 || x === 8) && (y === 6 || y === 8)) return [corner(x), y === 6 ? 435 : 590];
+  if (x === 7) return [512, [...COL, 406, 455, 512, 570, ...COL2][y]];
+  if (y === 7) return [[...ARM, 405, 455, 512, 570, ...ARM2][x], 512];
+  if (y === 6 || y === 8) {                       // hàng ngang
+    if (x === 5) return [407, y === 6 ? 460 : 567];
+    if (x === 9) return [617, y === 6 ? 460 : 567];
+    return [x < 5 ? ARM[x] : ARM2[x - 9], y === 6 ? 461 : 563];
+  }
+  if (y === 5) return [x === 6 ? 442 : 583, 407];  // cột dọc
+  if (y === 9) return [x === 6 ? 442 : 583, 620];
+  return [x === 6 ? 461 : 564, y < 5 ? COL[y] : COL2[y - 9]];
+}
+const YARD_AT = [[268, 748], [737, 748], [737, 290], [268, 290]];
 function horseXY(s, i, h) {   // trả về toạ độ tâm (px trong SVG)
-  const [x, y] = h.z === 'track' ? PATH[(s * 14 + 1 + h.p) % 56] : h.z === 'home' ? HOME[s](h.k) : [YARD[s][0] + 1.5 + (i % 2) * 2, YARD[s][1] + 1.6 + (i >> 1) * 2];
-  return [x * U + U / 2, y * U + U / 2];
+  if (h.z === 'yard') return [YARD_AT[s][0] + (i % 2 ? 62 : -62), YARD_AT[s][1] + (i >> 1 ? 58 : -46)];
+  return boardPx(...(h.z === 'track' ? PATH[(s * 14 + 1 + h.p) % 56] : HOME[s](h.k)));
 }
 function boardSVG(t) {
-  const rect = (x, y, fill, extra = '') => `<rect x="${x * U + 1.5}" y="${y * U + 1.5}" width="${U - 3}" height="${U - 3}" rx="8" fill="${fill}" stroke="#b08a55" ${extra}/>`;
-  const text = (x, y, s, size = 13, fill = '#3a1c16', extra = '') => `<text x="${x * U + U / 2}" y="${y * U + U / 2}" text-anchor="middle" dominant-baseline="central" font-size="${size}" font-weight="800" fill="${fill}" ${extra}>${s}</text>`;
-  let s = `<svg class="horseboard" viewBox="-6 -6 612 612"><defs><radialGradient id="wood"><stop offset="0" stop-color="#fff3d2"/><stop offset="1" stop-color="#e7c583"/></radialGradient></defs>
-    <rect x="-6" y="-6" width="612" height="612" rx="22" fill="#7a3b12"/><rect width="600" height="600" rx="16" fill="url(#wood)"/>`;
-  YARD.forEach(([x, y], k) => {
-    s += `<rect x="${x * U + 5}" y="${y * U + 5}" width="230" height="230" rx="28" fill="${HCOL[k]}" opacity="${t.seats[k] ? .3 : .12}" stroke="${HCOL[k]}" stroke-width="4"/>
-      <image href="img/p${k}.png" x="${(x + 1.5) * U}" y="${(y + 1.6) * U}" width="120" height="120" opacity=".14"/>`;
-    s += text(x + 2.5, y + .4, SEATS[k] + (t.seats[k] ? ' · ' + esc((P(t.seats[k])?.name || '').slice(0, 10)) : ''), 19, HCOL[k]);
+  let s = `<svg class="horseboard" viewBox="89 117 846 804"><image href="img/bancongua.webp" x="89" y="117" width="846" height="804"/>`;
+  YARD_AT.forEach(([x, y], k) => {
+    if (!t.seats[k]) return;
+    const name = SEATS[k] + ' · ' + esc((P(t.seats[k])?.name || '').slice(0, 10));
+    s += `<g><rect x="${x - 92}" y="${y - 128}" width="184" height="34" rx="17" fill="${HCOL[k]}" stroke="#ffe9a8" stroke-width="3"/><text x="${x}" y="${y - 110}" text-anchor="middle" dominant-baseline="central" font-size="21" font-weight="800" fill="#fff">${name}</text></g>`;
   });
-  PATH.forEach(([x, y], i) => {
-    const seat = Math.floor(i / 14), off = i % 14;
-    if (off === 1) s += rect(x, y, HCOL[seat], 'style="stroke:#fff;stroke-width:4"') + text(x, y, '★', 20, '#fff');
-    else s += rect(x, y, off === 0 ? '#ffe28a' : '#fffaf0') + (off === 0 ? text(x, y, 'VÀO', 12, HCOL[seat]) : '');
-  });
-  for (let k = 0; k < 4; k++) for (let n = 1; n <= 6; n++) { const [x, y] = HOME[k](n); s += rect(x, y, HCOL[k]) + text(x, y, n, 19, '#fff'); }
-  s += `<circle cx="300" cy="300" r="19" fill="#a3222a" stroke="#f7cf73" stroke-width="3"/>` + text(7, 7, '福', 22, '#f7cf73');
   s += '<g id="pieces">';
   for (let k = 0; k < 4; k++) if (t.seats[k]) for (let i = 0; i < 4; i++)
-    s += `<g id="pc-${k}-${i}" transform="translate(${horseXY(k, i, { z: 'yard' }).join(' ')})" class="piece"><ellipse cy="13" rx="17" ry="7" fill="${HCOL[k]}" stroke="#fff" stroke-width="2"/><image href="img/p${k}.png" x="-25" y="-33" width="50" height="50"/><text y="17" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">${i + 1}</text></g>`;
+    s += `<g id="pc-${k}-${i}" transform="translate(${horseXY(k, i, { z: 'yard' }).join(' ')})" class="piece"><ellipse class="halo" cy="14" rx="34" ry="15" fill="none" stroke="#ffb300" stroke-width="6"/><ellipse cy="13" rx="31" ry="13" fill="${HCOL[k]}" stroke="#fff" stroke-width="3.5"/><image href="img/p${k}.png" x="-45" y="-70" width="90" height="90"/><circle cx="29" cy="14" r="12" fill="${HCOL[k]}" stroke="#fff" stroke-width="2.5"/><text x="29" y="14.5" text-anchor="middle" dominant-baseline="central" font-size="15" font-weight="800" fill="#fff">${i + 1}</text></g>`;
   return s + '</g></svg>';
 }
 const CUBE = () => `<div class="cube">${[1, 2, 3, 4, 5, 6].map(f => `<div class="face f${f}">${Array.from({ length: f }, () => '<i></i>').join('')}</div>`).join('')}</div>`;
@@ -205,6 +215,13 @@ function cnUI() {   // nút bấm và trạng thái, cập nhật sau khi diễn
     g.classList.toggle('pick', n >= 0);
     if (n >= 0) { g.dataset.act = 'move'; g.dataset.args = JSON.stringify({ n }); } else { delete g.dataset.act; delete g.dataset.args; }
   }));
+  // quân ở phía dưới vẽ đè lên quân phía trên
+  const layer = document.getElementById('pieces');
+  if (layer) {
+    const yOf = g => Number(g.getAttribute('transform').match(/translate\([\d.]+[ ,]+([\d.]+)/)?.[1] || 0);
+    const sorted = [...layer.children].sort((a, b) => yOf(a) - yOf(b));
+    if (sorted.some((g, i) => g !== layer.children[i])) layer.append(...sorted);
+  }
   setHTML('#cn-head', playing ? `<div class="turnbar" style="--c:${HCOL[v.turn]}"><img src="img/p${v.turn}.png" alt=""><b>Lượt ${SEATS[v.turn]} – ${nm(t.seats[v.turn])}</b>${v.deadline ? `<span class="ring" data-deadline="${v.deadline}" data-total="10000"><span></span></span>` : ''}</div>`
     : `<div class="podium">${v.rank.map((s, i) => `<div class="step s${i + 1}"><img src="img/p${s}.png" alt=""><small>${nm(t.seats[s])}</small><b>${['🥇', '🥈', '🥉', 'Tư'][i]}</b></div>`).join('')}</div>`);
   let h = '';
